@@ -1,9 +1,9 @@
 # OURS API Documentation
 
-> **Status:** Draft  
+> **Status:** Active  
 > **API Version:** v1  
 > **Base URL:** `https://api.skaya.id`  
-> **Base Path:** `/api/v1/ours`  
+> **Base Path:** `/api/v1/ours/`  
 > **Protocol:** HTTPS  
 > **Architecture:** REST API + JSON  
 > **Backend:** Node.js + Fastify
@@ -17,9 +17,10 @@ Cakupan dokumentasi meliputi:
 - Autentikasi Google.
 - Registrasi dan pengelolaan perangkat.
 - Device identity dan fingerprint.
+- Android Keystore dan device binding.
 - Session dan role.
 - Informasi utama aplikasi.
-- Import arsip WhatsApp melalui Our Chats.
+- Import dan input salinan arsip WhatsApp melalui Our Chats.
 - Signals.
 - Whereabouts.
 - Upload dan akses media.
@@ -27,38 +28,44 @@ Cakupan dokumentasi meliputi:
 
 Dokumen ini berfokus pada perilaku API yang terlihat oleh klien, bukan detail implementasi internal backend.
 
-### 1.1 Status Keputusan
+### 1.1 Status Dokumentasi
 
-Setiap bagian menggunakan penanda berikut:
+Dokumen ini berstatus **Active** dan menjadi acuan kontrak API Ours v1.
 
-| Status | Arti |
-|---|---|
-| Confirmed | Keputusan telah disepakati. |
-| Proposed | Rancangan yang diajukan untuk ditinjau. |
-| TBD | Belum diputuskan. |
+Detail teknis yang belum memiliki spesifikasi implementasi lengkap akan diselesaikan ketika pengembangan aplikasi dan backend berlangsung. Hal tersebut tidak membatalkan keputusan arsitektur dan perilaku produk yang telah ditetapkan dalam dokumen ini.
 
 ## 2. API Fundamentals
 
-### 2.1 Base URL
+### 2.1 Base URL dan Base Path
 
-**Confirmed:** Semua endpoint REST Ours menggunakan base URL:
+**Confirmed:** Seluruh endpoint Ours wajib menggunakan domain dan base path berikut:
 
-`https://api.skaya.id/api/v1/ours`
+`https://api.skaya.id/api/v1/ours/`
 
-Contoh endpoint:
+Tidak ada endpoint Ours yang dikecualikan dari ketentuan ini.
 
-`https://api.skaya.id/api/v1/ours/devices`
+Contoh:
 
-Seluruh endpoint pada dokumen ini dituliskan menggunakan path relatif terhadap base path tersebut.
+`https://api.skaya.id/api/v1/ours/auth/google`
+
+`https://api.skaya.id/api/v1/ours/home`
+
+`https://api.skaya.id/api/v1/ours/app/updates/android`
+
+Ketentuan ini berlaku untuk seluruh kelompok endpoint, termasuk authentication, devices, sessions, chats, signals, whereabouts, media, dan app updates.
+
+Tidak diperbolehkan menggunakan domain API lain atau menghilangkan prefix `/api/v1/ours/` pada endpoint Ours.
 
 ### 2.2 Versioning
 
 **Confirmed:** Ours menggunakan URL-based versioning.
 
-Versi API ditempatkan setelah `/api/`:
+Versi API ditempatkan setelah `/api/` dan sebelum namespace Ours.
 
-- `/api/v1/ours/...`
-- `/api/v2/ours/...` apabila suatu saat diperlukan versi baru.
+Contoh:
+
+- `https://api.skaya.id/api/v1/ours/...`
+- `https://api.skaya.id/api/v2/ours/...` apabila suatu saat diperlukan versi baru.
 
 Perubahan yang tidak kompatibel dengan klien lama harus dipertimbangkan sebagai perubahan versi API.
 
@@ -80,17 +87,15 @@ Request dan response JSON menggunakan:
 
 `Content-Type: application/json`
 
-Untuk request yang tidak memiliki body, header tersebut tidak wajib.
+Upload file menggunakan `multipart/form-data`.
 
-Upload file dapat menggunakan `multipart/form-data` atau mekanisme binary sesuai kebutuhan endpoint.
+Input salinan chat dapat menggunakan JSON dengan konten teks sebagai payload.
 
 ### 2.5 Character Encoding
 
-Seluruh data JSON menggunakan UTF-8.
+Seluruh data JSON dan teks menggunakan UTF-8.
 
 ### 2.6 Backend Architecture
-
-Komponen utama yang digunakan:
 
 | Komponen | Teknologi | Fungsi |
 |---|---|---|
@@ -152,20 +157,20 @@ Ketentuan:
 - Reuse token memicu penanganan keamanan terhadap token family atau session terkait.
 - Refresh token terikat pada session dan perangkat yang menerimanya.
 
-Masa berlaku absolut dan idle timeout masih TBD.
+Masa berlaku absolut dan idle timeout dapat ditentukan pada tahap implementasi.
 
 ### 3.4 Authentication Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `/auth/google` | Memulai autentikasi menggunakan Google ID token. |
-| POST | `/auth/refresh` | Memperbarui access token menggunakan refresh token. |
+| POST | `https://api.skaya.id/api/v1/ours/auth/google` | Memulai autentikasi menggunakan Google ID token. |
+| POST | `https://api.skaya.id/api/v1/ours/auth/refresh` | Memperbarui access token menggunakan refresh token. |
 
 #### Google Authentication
 
-`POST /auth/google`
+`POST https://api.skaya.id/api/v1/ours/auth/google`
 
-**Proposed request:**
+**Request:**
 
     {
       "id_token": "<google_id_token>",
@@ -196,9 +201,11 @@ Keterangan:
 - `public_key` merupakan public key yang dihasilkan melalui Android Keystore.
 - Private key tidak pernah dikirim ke backend.
 
-Detail algoritma, format public key, dan mekanisme challenge-response perlu ditetapkan dalam implementasi keamanan.
+Backend memvalidasi Google ID token, allowlist, identitas instalasi, dan status perangkat sebelum menerbitkan session.
 
-**Proposed response:**
+Apabila perangkat belum terdaftar, backend memeriksa batas perangkat dan melakukan proses registrasi.
+
+**Response:**
 
     {
       "data": {
@@ -218,15 +225,11 @@ Detail algoritma, format public key, dan mekanisme challenge-response perlu dite
       }
     }
 
-Respons di atas merupakan rancangan awal. Backend menentukan apakah instalasi merupakan perangkat baru atau instalasi yang sudah terdaftar.
+#### Refresh Request
 
-Apabila perangkat belum terdaftar, backend harus memeriksa batas perangkat dan proses registrasi sebelum menerbitkan session.
+`POST https://api.skaya.id/api/v1/ours/auth/refresh`
 
-### 3.5 Refresh Request
-
-`POST /auth/refresh`
-
-**Proposed request:**
+**Request:**
 
     {
       "refresh_token": "<refresh_token>"
@@ -278,7 +281,7 @@ Contoh representasi:
       }
     }
 
-Metadata tersebut digunakan sebagai atribut pendukung untuk:
+Metadata tersebut digunakan untuk:
 
 - Mengenali karakteristik perangkat.
 - Membantu membedakan perangkat dalam daftar perangkat.
@@ -303,7 +306,51 @@ Pada proses registrasi:
 
 Tujuannya adalah memberikan bukti kriptografis bahwa request berasal dari instalasi yang memiliki private key terkait.
 
-Detail algoritma, format key, rotasi key, challenge-response, serta penanganan key yang hilang masih perlu ditetapkan pada implementasi keamanan.
+#### 4.3.1 Key Configuration
+
+Key untuk device binding harus dirancang agar tidak bergantung pada autentikasi biometrik atau autentikasi layar kunci setiap kali digunakan.
+
+Ketentuan:
+
+- Jangan mewajibkan biometrik untuk setiap operasi private key.
+- Jangan mewajibkan autentikasi layar kunci untuk setiap operasi private key apabila tidak diperlukan.
+- Hindari konfigurasi key yang menyebabkan perubahan enrollment biometrik secara otomatis menginvalidasi key.
+- Jangan mengikat identitas instalasi pada data biometrik tertentu.
+- Perubahan PIN, password, pattern, atau konfigurasi keamanan layar kunci tidak boleh menjadi alasan invalidasi dalam konfigurasi key yang dipilih, selama platform mengizinkan konfigurasi tersebut.
+- Aplikasi harus mendeteksi apabila key tidak tersedia atau tidak dapat digunakan.
+- Aplikasi tidak boleh menganggap key baru sebagai identitas instalasi lama tanpa proses verifikasi backend.
+
+Konfigurasi tersebut mengurangi risiko invalidasi yang disebabkan oleh kebijakan autentikasi key. Namun, Android Keystore tetap memiliki kondisi sistem tertentu yang dapat membuat key tidak tersedia atau tidak valid.
+
+#### 4.3.2 Uninstall and Key Persistence
+
+Key Android Keystore terikat dengan identitas aplikasi pada perangkat. Uninstall aplikasi dapat menghapus key yang terkait dengan aplikasi tersebut.
+
+Karena itu, sistem tidak boleh menjanjikan bahwa private key akan tetap tersedia setelah uninstall.
+
+Ketika aplikasi dipasang ulang:
+
+1. Aplikasi memeriksa keberadaan key yang sebelumnya digunakan.
+2. Jika key tidak tersedia, aplikasi membuat pasangan key baru.
+3. Aplikasi tidak langsung menganggapnya sebagai perangkat baru.
+4. Aplikasi menjalankan proses pemulihan identitas instalasi.
+5. Backend memeriksa record perangkat dan status registrasi sebelumnya.
+6. Backend memverifikasi pemulihan sebelum menghubungkan public key baru dengan perangkat yang sudah terdaftar.
+
+Pembuatan key baru tidak otomatis memberikan slot perangkat baru.
+
+#### 4.3.3 Key Recovery
+
+Apabila key hilang, rusak, atau tidak dapat digunakan:
+
+- Aplikasi harus mendeteksi kondisi tersebut.
+- Backend harus mempertahankan record perangkat sebelumnya.
+- Pemulihan harus melalui proses verifikasi yang diizinkan backend.
+- Public key lama dinonaktifkan setelah penggantian berhasil.
+- Public key baru dihubungkan dengan instalasi dan perangkat yang sudah diverifikasi.
+- Jika pemulihan tidak dapat diverifikasi, backend tidak boleh memberikan akses berdasarkan fingerprint saja.
+
+Prosedur verifikasi pemulihan dan mekanisme challenge-response ditetapkan pada implementasi keamanan.
 
 ### 4.4 Device Label
 
@@ -343,7 +390,7 @@ Ketentuan perangkat:
 
 ### 4.7 First Login and Registration Flow
 
-**Confirmed:** Registrasi awal perangkat mengikuti alur berikut:
+Registrasi awal perangkat mengikuti alur berikut:
 
 1. Aplikasi membuat `installation_id` secara acak.
 2. Aplikasi membuat pasangan key melalui Android Keystore.
@@ -369,23 +416,24 @@ Jika aplikasi dipasang ulang:
 - Aplikasi dapat menghasilkan `installation_id` baru.
 - Backend tidak boleh langsung menganggap instalasi baru sebagai perangkat fisik baru tanpa pemeriksaan.
 - Proses pemulihan harus memeriksa informasi perangkat, status registrasi sebelumnya, dan bukti kepemilikan yang tersedia.
+- Key Android Keystore yang lama mungkin tidak lagi tersedia.
+- Aplikasi dapat membuat key baru setelah proses pemulihan dimulai.
 - Perangkat yang kehilangan identitas instalasi tidak otomatis memperoleh slot baru.
-- Prosedur recovery dan verifikasi akhir masih TBD.
 
 ### 4.9 Device Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `/devices` | Mengambil daftar perangkat terdaftar. |
-| GET | `/devices/current` | Mengambil informasi perangkat saat ini. |
-| GET | `/devices/{device_id}` | Mengambil detail perangkat. |
-| PATCH | `/devices/{device_id}/labels` | Memperbarui label perangkat untuk role aktif. |
+| GET | `https://api.skaya.id/api/v1/ours/devices` | Mengambil daftar perangkat terdaftar. |
+| GET | `https://api.skaya.id/api/v1/ours/devices/current` | Mengambil informasi perangkat saat ini. |
+| GET | `https://api.skaya.id/api/v1/ours/devices/{device_id}` | Mengambil detail perangkat. |
+| PATCH | `https://api.skaya.id/api/v1/ours/devices/{device_id}/labels` | Memperbarui label perangkat untuk role aktif. |
 
-Endpoint registrasi perangkat dapat menggunakan proses autentikasi awal atau endpoint terpisah. Pemisahan endpoint masih TBD.
+Registrasi perangkat dilakukan melalui proses autentikasi awal.
 
 ### 4.10 Device Revocation
 
-Revocation merupakan tindakan administratif di sisi server dan berbeda dari logout biasa.
+Revocation merupakan tindakan administratif di sisi server.
 
 Ketika perangkat direvoke:
 
@@ -396,8 +444,6 @@ Ketika perangkat direvoke:
 - Catatan perangkat tetap disimpan untuk kebutuhan audit.
 
 Backend wajib memeriksa status perangkat dan session pada setiap endpoint terproteksi atau menggunakan mekanisme ekuivalen yang menjamin pencabutan akses segera.
-
-Endpoint administratif untuk revocation belum ditetapkan sebagai bagian dari kontrak aplikasi Android.
 
 ## 5. Sessions and Roles
 
@@ -412,7 +458,7 @@ Kedua role tersedia pada setiap perangkat yang terdaftar.
 
 ### 5.2 Independent Role Sessions
 
-**Confirmed:** Setiap perangkat dapat memiliki session terpisah untuk Sakha dan Aya.
+Setiap perangkat dapat memiliki session terpisah untuk Sakha dan Aya.
 
 Setiap session terikat pada kombinasi:
 
@@ -447,19 +493,17 @@ Ketika Aya sedang menggunakan role Aya dan berpindah ke role Sakha:
 
 Perangkat tersebut tetap merupakan perangkat milik Aya untuk kebutuhan routing dan pemilihan target perangkat.
 
-Klien tidak boleh mengubah role dari session aktif hanya dengan mengirimkan parameter role berbeda pada request biasa.
-
 ### 5.4 Session Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `/sessions/current` | Mengambil informasi session aktif. |
-| GET | `/sessions` | Mengambil session yang relevan dengan perangkat. |
-| POST | `/sessions/switch-role` | Mengaktifkan role session yang dituju. |
+| GET | `https://api.skaya.id/api/v1/ours/sessions/current` | Mengambil informasi session aktif. |
+| GET | `https://api.skaya.id/api/v1/ours/sessions` | Mengambil session yang relevan dengan perangkat. |
+| POST | `https://api.skaya.id/api/v1/ours/sessions/switch-role` | Mengaktifkan role session yang dituju. |
 
-**Proposed request — Switch role:**
+**Switch role request:**
 
-`POST /sessions/switch-role`
+`POST https://api.skaya.id/api/v1/ours/sessions/switch-role`
 
     {
       "role": "aya"
@@ -467,23 +511,23 @@ Klien tidak boleh mengubah role dari session aktif hanya dengan mengirimkan para
 
 Backend harus memastikan bahwa perangkat memiliki akses ke role tersebut dan session yang sesuai masih valid.
 
-Respons pergantian role harus memberikan access token yang sesuai dengan role tujuan.
+Respons pergantian role memberikan access token yang sesuai dengan role tujuan.
 
-### 5.5 Logout
+### 5.5 Session Lifecycle
 
-Kebijakan logout reguler masih TBD.
+Pergantian role merupakan mekanisme perpindahan konteks penggunaan aplikasi.
 
-Logout harus dibedakan dari device revocation. Revocation merupakan pencabutan akses administratif yang menonaktifkan kedua role session pada perangkat.
+Kedua role session tetap independen dan tidak saling menghapus atau menggantikan.
 
-Tidak ditetapkan endpoint logout reguler pada draft ini sampai perilaku logout pada UX Ours disepakati.
+Status session dan perangkat tetap menjadi dasar validasi seluruh request terproteksi.
 
 ## 6. Home and Application Data
 
-### 6.1 Overview Endpoint
+### 6.1 Home Endpoint
 
-**Proposed:**
+**Endpoint:**
 
-`GET /home`
+`GET https://api.skaya.id/api/v1/ours/home`
 
 Endpoint digunakan untuk mengambil data awal halaman utama dalam satu request.
 
@@ -511,21 +555,25 @@ Persiapan meliputi:
 
 Aplikasi dapat menampilkan splash/loading screen selama proses tersebut berlangsung.
 
-**TBD:** Field dan struktur response Home final.
-
 ## 7. Our Chats
 
 ### 7.1 Overview
 
 Our Chats menyimpan arsip percakapan WhatsApp yang diimpor, bukan menyediakan layanan realtime messaging.
 
+Sumber data yang didukung:
+
+1. Import arsip WhatsApp dalam format TXT.
+2. Input salinan chat yang ditempelkan langsung oleh pengguna.
+
 Ketentuan:
 
-- Pesan individual disimpan sebagai record PostgreSQL.
+- Parsing dilakukan di backend.
+- Setiap pesan individual disimpan sebagai satu record PostgreSQL.
 - Media disimpan di object storage MinIO.
 - Proses import harus idempotent.
 - Import awal berfokus pada pesan teks dan placeholder untuk attachment yang belum didukung.
-- Backend bertanggung jawab memproses arsip dan memisahkan pesan menjadi record individual.
+- Pengirim pesan harus dipetakan ke username WhatsApp milik Aya atau Sakha sebelum data dikirim.
 
 ### 7.2 Import Limits
 
@@ -540,50 +588,151 @@ Attachment merupakan file yang berkaitan dengan pesan, misalnya gambar, video, a
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `/chats` | Mengambil daftar percakapan. |
-| GET | `/chats/{chat_id}` | Mengambil detail percakapan. |
-| GET | `/chats/{chat_id}/messages` | Mengambil pesan dalam percakapan. |
-| POST | `/chats/imports` | Mengirim arsip dan membuat proses import. |
-| GET | `/chats/imports/{import_id}` | Mengambil status import. |
+| GET | `https://api.skaya.id/api/v1/ours/chats` | Mengambil daftar percakapan. |
+| GET | `https://api.skaya.id/api/v1/ours/chats/{chat_id}` | Mengambil detail percakapan. |
+| GET | `https://api.skaya.id/api/v1/ours/chats/{chat_id}/messages` | Mengambil pesan dalam percakapan. |
+| POST | `https://api.skaya.id/api/v1/ours/chats/imports` | Mengirim arsip atau salinan chat untuk diproses. |
+| GET | `https://api.skaya.id/api/v1/ours/chats/imports/{import_id}` | Mengambil status import. |
 
-### 7.4 Import Process
+### 7.4 Sender Username Mapping
 
-**Confirmed:** Upload arsip TXT dilakukan melalui backend, bukan melalui presigned URL MinIO.
+**Confirmed:** Sebelum mengirim arsip atau salinan chat, pengguna wajib mengisi pemetaan username WhatsApp.
 
-Alur import:
+Field yang diperlukan:
 
-1. Klien mengirim arsip TXT melalui endpoint import.
-2. Backend memvalidasi ukuran dan format file.
-3. Backend membuat identitas import.
-4. Backend menghitung SHA-256 dari file arsip.
-5. Backend memproses arsip dan memisahkan pesan individual.
-6. Backend melakukan validasi dan normalisasi data pesan.
-7. Backend memeriksa duplikasi.
-8. Backend menyimpan pesan dan metadata ke PostgreSQL.
-9. Backend menyimpan attachment yang didukung ke MinIO.
-10. Backend menyediakan status dan hasil proses import kepada klien.
+| Field | Keterangan |
+|---|---|
+| `aya_username` | Username atau nama pengirim WhatsApp yang mewakili Aya di dalam arsip. |
+| `sakha_username` | Username atau nama pengirim WhatsApp yang mewakili Sakha di dalam arsip. |
 
-### 7.5 Import Upload Request
+Kedua field wajib diisi sebelum proses import dikirim.
 
-`POST /chats/imports`
+Contoh:
+
+    {
+      "aya_username": "Aya",
+      "sakha_username": "Saka"
+    }
+
+Backend menggunakan pemetaan tersebut untuk mengenali pengirim setiap pesan.
+
+Ketentuan:
+
+- Nilai harus sesuai dengan nama atau identitas pengirim yang muncul pada arsip.
+- Pemetaan harus dilakukan secara eksplisit oleh pengguna.
+- Backend tidak boleh menebak identitas pengirim hanya berdasarkan urutan pesan.
+- Pesan dari pengirim yang tidak cocok dengan pemetaan harus ditandai sebagai pengirim yang belum dikenali atau diproses sesuai kebijakan validasi import.
+- Pemetaan username merupakan metadata import dan tidak otomatis menjadi identitas akun Ours.
+
+### 7.5 Import Source Types
+
+Endpoint import mendukung dua jenis sumber:
+
+| `source_type` | Keterangan |
+|---|---|
+| `file` | Arsip WhatsApp TXT yang diunggah. |
+| `text` | Salinan chat yang ditempelkan langsung oleh pengguna. |
+
+Keduanya menggunakan proses parsing backend yang sama agar struktur hasil import konsisten.
+
+### 7.6 Import TXT Request
+
+**Endpoint:**
+
+`POST https://api.skaya.id/api/v1/ours/chats/imports`
 
 Request menggunakan `multipart/form-data`.
 
 Contoh field:
 
-| Field | Tipe | Keterangan |
-|---|---|---|
-| `file` | File | Arsip TXT WhatsApp. |
-| `conversation_name` | String | Nama percakapan jika tersedia. |
-| `metadata` | JSON | Metadata tambahan apabila diperlukan. |
+| Field | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `source_type` | String | Ya | Nilai `file`. |
+| `file` | File | Ya | Arsip TXT WhatsApp. |
+| `aya_username` | String | Ya | Identitas pengirim Aya pada arsip. |
+| `sakha_username` | String | Ya | Identitas pengirim Sakha pada arsip. |
+| `conversation_name` | String | Tidak | Nama percakapan jika tersedia. |
+| `metadata` | JSON | Tidak | Metadata tambahan. |
 
 Batas ukuran arsip adalah 10 MB.
 
-### 7.6 Duplicate Detection
+### 7.7 Pasted Chat Request
 
-**Confirmed:** Proses import menggunakan pemeriksaan duplikasi pada tingkat arsip dan pesan.
+**Endpoint:**
 
-Strategi yang digunakan:
+`POST https://api.skaya.id/api/v1/ours/chats/imports`
+
+Request menggunakan `application/json`.
+
+Contoh:
+
+    {
+      "source_type": "text",
+      "chat_text": "12/12/2026, 10:00 - Saka: Halo Aya\n12/12/2026, 10:01 - Aya: Halo!",
+      "aya_username": "Aya",
+      "sakha_username": "Saka",
+      "conversation_name": "WhatsApp Chat"
+    }
+
+`chat_text` berisi salinan percakapan yang ditempelkan pengguna.
+
+Kedua username wajib diberikan agar backend dapat memetakan pengirim dengan benar.
+
+### 7.8 Server-side Parsing
+
+**Confirmed:** Seluruh proses parsing dilakukan di server, bukan di aplikasi Android.
+
+Alur:
+
+1. Pengguna memilih import file atau input salinan chat.
+2. Pengguna mengisi `aya_username` dan `sakha_username`.
+3. Aplikasi mengirim sumber chat dan pemetaan username ke backend.
+4. Backend memvalidasi format, ukuran, dan metadata.
+5. Backend memecah isi percakapan menjadi pesan individual.
+6. Backend mengidentifikasi pengirim setiap pesan.
+7. Backend memetakan pengirim kepada role Aya atau Sakha.
+8. Backend melakukan normalisasi timestamp, konten, dan metadata pesan.
+9. Backend memeriksa duplikasi.
+10. Backend menyimpan setiap pesan individual sebagai satu record PostgreSQL.
+11. Backend menyimpan attachment yang didukung ke MinIO.
+12. Backend menyediakan status dan hasil import kepada aplikasi.
+
+Aplikasi Android tidak bertanggung jawab memecah arsip menjadi record pesan.
+
+### 7.9 Message Record Structure
+
+Setiap pesan individual disimpan sebagai record tersendiri.
+
+Contoh representasi konseptual:
+
+    {
+      "message_id": "<message_id>",
+      "chat_id": "<chat_id>",
+      "sender_role": "sakha",
+      "sender_username": "Saka",
+      "content": "Halo Aya",
+      "message_type": "text",
+      "sent_at": "2026-12-12T10:00:00+07:00",
+      "is_starred": false,
+      "metadata": {}
+    }
+
+Satu baris pesan dalam arsip yang berhasil diparsing menjadi satu record pesan.
+
+Record pesan menjadi dasar untuk fitur lanjutan, termasuk:
+
+- Membintangi pesan.
+- Mengambil pesan yang dibintangi.
+- Pencarian pesan.
+- Filter berdasarkan pengirim.
+- Pengelompokan pesan berdasarkan percakapan.
+- Penambahan metadata pesan.
+
+### 7.10 Duplicate Detection
+
+Proses import menggunakan pemeriksaan duplikasi pada tingkat arsip dan pesan.
+
+Strategi:
 
 - SHA-256 untuk mengenali arsip yang identik.
 - Identitas pesan deterministik untuk mendeteksi pesan yang sudah pernah diimpor.
@@ -601,7 +750,7 @@ Identitas pesan dapat mempertimbangkan kombinasi:
 
 Detail algoritma pembentukan identitas pesan ditetapkan pada implementasi data model.
 
-### 7.7 Import Status
+### 7.11 Import Status
 
 Status import:
 
@@ -613,9 +762,9 @@ Status import:
 | `completed_with_errors` | Proses selesai dengan sebagian item gagal atau dilewati. |
 | `failed` | Proses gagal secara keseluruhan. |
 
-### 7.8 Import Result
+### 7.12 Import Result
 
-**Proposed response:**
+Contoh response awal:
 
     {
       "data": {
@@ -626,7 +775,7 @@ Status import:
 
 Status import dapat diperiksa melalui:
 
-`GET /chats/imports/{import_id}`
+`GET https://api.skaya.id/api/v1/ours/chats/imports/{import_id}`
 
 Contoh hasil:
 
@@ -653,9 +802,9 @@ Contoh hasil:
 
 Detail internal parser, query database, dan stack trace tidak boleh dikirim kepada klien.
 
-### 7.9 Message Pagination
+### 7.13 Message Pagination
 
-**Confirmed:** Tampilan awal mengambil 50 pesan terbaru.
+Tampilan awal mengambil 50 pesan terbaru.
 
 Ketika pengguna menggulir ke atas dan mendekati sekitar setengah area data yang sudah dimuat, aplikasi mengambil 50 pesan yang lebih lama.
 
@@ -665,14 +814,29 @@ Ketentuan:
 - Pesan yang lebih lama dimuat secara bertahap.
 - Posisi scroll pengguna harus dipertahankan agar tampilan tidak meloncat.
 - Data yang sudah dimuat tidak perlu diminta ulang selama masih tersedia di cache aplikasi.
+- API menyediakan urutan data yang konsisten agar klien dapat menampilkan percakapan secara kronologis.
 
-**Proposed request:**
+**Request:**
 
-`GET /chats/{chat_id}/messages?limit=50&before=<cursor>`
+`GET https://api.skaya.id/api/v1/ours/chats/{chat_id}/messages?limit=50&before=<cursor>`
 
-API perlu menyediakan urutan data yang konsisten agar klien dapat menampilkan percakapan secara kronologis.
+### 7.14 Starred Messages
 
-### 7.10 Realtime Messaging
+Struktur penyimpanan pesan harus mendukung fitur membintangi pesan.
+
+Setiap record pesan memiliki status:
+
+`is_starred`
+
+Nilai awal:
+
+`false`
+
+Status tersebut dapat diperbarui melalui endpoint pesan ketika fitur membintangi pesan diimplementasikan.
+
+Fitur dan endpoint khusus starred messages dapat ditambahkan tanpa mengubah konsep dasar satu pesan sebagai satu record.
+
+### 7.15 Realtime Messaging
 
 Our Chats bukan layanan realtime messaging.
 
@@ -692,16 +856,16 @@ Apabila terdapat beberapa perangkat aktif dengan `owner_role` yang sesuai, selur
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `/signals` | Mengirim Signal kepada role tujuan. |
-| GET | `/signals` | Mengambil daftar Signals. |
-| GET | `/signals/{signal_id}` | Mengambil detail Signal. |
-| POST | `/signals/{signal_id}/seen` | Menandai Signal telah dilihat. |
+| POST | `https://api.skaya.id/api/v1/ours/signals` | Mengirim Signal kepada role tujuan. |
+| GET | `https://api.skaya.id/api/v1/ours/signals` | Mengambil daftar Signals. |
+| GET | `https://api.skaya.id/api/v1/ours/signals/{signal_id}` | Mengambil detail Signal. |
+| POST | `https://api.skaya.id/api/v1/ours/signals/{signal_id}/seen` | Menandai Signal telah dilihat. |
 
 ### 8.3 Send Signal Request
 
-**Confirmed initial request structure:**
+**Request:**
 
-`POST /signals`
+`POST https://api.skaya.id/api/v1/ours/signals`
 
     {
       "target_role": "aya",
@@ -709,9 +873,9 @@ Apabila terdapat beberapa perangkat aktif dengan `owner_role` yang sesuai, selur
       "payload": {}
     }
 
-`type` dan struktur `payload` akan disesuaikan berdasarkan jenis Signal yang didukung.
+`type` dan struktur `payload` disesuaikan berdasarkan jenis Signal yang didukung.
 
-Detail payload final dapat ditetapkan setelah pengujian UI aplikasi pada dua perangkat.
+Detail payload dapat disempurnakan setelah pengujian UI aplikasi pada dua perangkat.
 
 ### 8.4 Routing
 
@@ -786,7 +950,7 @@ Data lokasi terbaru dapat diperbarui selama sesi tracking aktif.
 
 ### 9.4 Location History
 
-**Confirmed:** Riwayat permanen hanya disimpan apabila pengguna secara eksplisit memilih tindakan UI:
+Riwayat permanen hanya disimpan apabila pengguna secara eksplisit memilih tindakan UI:
 
 `Simpan lokasi`
 
@@ -801,7 +965,7 @@ Ketentuan:
 
 ### 9.5 Tracking Update Policy
 
-**Confirmed:** Selama sesi tracking aktif:
+Selama sesi tracking aktif:
 
 - Perangkat mengirim update ketika terjadi perubahan jarak yang bermakna.
 - Update berkala juga dikirim setiap 3–5 detik.
@@ -815,21 +979,21 @@ Masa berlaku awal permintaan lokasi selama lima menit bukan batas durasi sesi tr
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `/whereabouts/requests` | Membuat permintaan lokasi. |
-| GET | `/whereabouts/requests/{request_id}` | Mengambil status permintaan lokasi. |
-| POST | `/whereabouts/sessions` | Memulai sesi tracking. |
-| GET | `/whereabouts/sessions/{session_id}` | Mengambil status sesi tracking. |
-| POST | `/whereabouts/sessions/{session_id}/stop` | Menghentikan sesi tracking. |
-| POST | `/whereabouts/locations` | Mengirim pembaruan lokasi. |
-| GET | `/whereabouts/devices/{device_id}/latest` | Mengambil lokasi terbaru perangkat. |
-| POST | `/whereabouts/history` | Menyimpan lokasi ke riwayat secara eksplisit. |
-| GET | `/whereabouts/history` | Mengambil riwayat yang diizinkan. |
+| POST | `https://api.skaya.id/api/v1/ours/whereabouts/requests` | Membuat permintaan lokasi. |
+| GET | `https://api.skaya.id/api/v1/ours/whereabouts/requests/{request_id}` | Mengambil status permintaan lokasi. |
+| POST | `https://api.skaya.id/api/v1/ours/whereabouts/sessions` | Memulai sesi tracking. |
+| GET | `https://api.skaya.id/api/v1/ours/whereabouts/sessions/{session_id}` | Mengambil status sesi tracking. |
+| POST | `https://api.skaya.id/api/v1/ours/whereabouts/sessions/{session_id}/stop` | Menghentikan sesi tracking. |
+| POST | `https://api.skaya.id/api/v1/ours/whereabouts/locations` | Mengirim pembaruan lokasi. |
+| GET | `https://api.skaya.id/api/v1/ours/whereabouts/devices/{device_id}/latest` | Mengambil lokasi terbaru perangkat. |
+| POST | `https://api.skaya.id/api/v1/ours/whereabouts/history` | Menyimpan lokasi ke riwayat secara eksplisit. |
+| GET | `https://api.skaya.id/api/v1/ours/whereabouts/history` | Mengambil riwayat yang diizinkan. |
 
 ### 9.7 Location Payload
 
-**Proposed request:**
+**Request:**
 
-`POST /whereabouts/locations`
+`POST https://api.skaya.id/api/v1/ours/whereabouts/locations`
 
     {
       "session_id": "<tracking_session_id>",
@@ -864,13 +1028,13 @@ Backend harus:
 - Menangani update terlambat dan duplikasi.
 - Memisahkan lokasi terbaru dari riwayat permanen.
 
-Detail lifecycle tracking session, expiry, dan penanganan perangkat offline masih perlu ditetapkan.
+Lifecycle tracking session, expiry, dan penanganan perangkat offline diselesaikan pada implementasi.
 
 ## 10. Media Access
 
 ### 10.1 Overview
 
-**Confirmed:** Media disimpan pada private object storage MinIO.
+Media disimpan pada private object storage MinIO.
 
 Klien tidak boleh mengakses bucket privat secara langsung.
 
@@ -880,9 +1044,9 @@ Seluruh akses media harus melalui backend agar backend dapat melakukan autentika
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `/media` | Mengunggah media. |
-| GET | `/media/{media_id}` | Mengakses atau melakukan preview media. |
-| GET | `/media/{media_id}/download` | Mengunduh media. |
+| POST | `https://api.skaya.id/api/v1/ours/media` | Mengunggah media. |
+| GET | `https://api.skaya.id/api/v1/ours/media/{media_id}` | Mengakses atau melakukan preview media. |
+| GET | `https://api.skaya.id/api/v1/ours/media/{media_id}/download` | Mengunduh media. |
 
 ### 10.3 Upload
 
@@ -906,7 +1070,7 @@ Object key internal tidak boleh menggunakan nama file pengguna sebagai satu-satu
 
 ### 10.4 Access and Download
 
-**Confirmed:**
+Ketentuan:
 
 - Preview media dilakukan di dalam aplikasi Ours.
 - Download media diperbolehkan.
@@ -936,7 +1100,7 @@ Ketentuan:
 
 Ours menyediakan informasi pembaruan aplikasi Android melalui endpoint HTTPS.
 
-**Confirmed:** Aplikasi menerima push notification ketika update baru tersedia.
+Aplikasi menerima push notification ketika update baru tersedia.
 
 FCM digunakan untuk memberi tahu aplikasi bahwa pembaruan tersedia. Setelah menerima notifikasi, aplikasi memanggil endpoint update untuk mengambil informasi versi terbaru.
 
@@ -944,7 +1108,7 @@ FCM bukan sumber utama informasi versi aplikasi.
 
 ### 11.2 Update Endpoint
 
-`GET /app/updates/android`
+`GET https://api.skaya.id/api/v1/ours/app/updates/android`
 
 Endpoint dapat menyediakan informasi:
 
@@ -963,7 +1127,7 @@ Alur pembaruan:
 1. Backend menerima atau memproses rilis versi baru.
 2. Backend mengirim push notification melalui FCM kepada perangkat yang relevan.
 3. Aplikasi menerima notifikasi pembaruan.
-4. Aplikasi memanggil `GET /app/updates/android`.
+4. Aplikasi memanggil `GET https://api.skaya.id/api/v1/ours/app/updates/android`.
 5. Backend mengembalikan informasi versi terbaru.
 6. Aplikasi menampilkan informasi pembaruan kepada pengguna.
 
@@ -971,7 +1135,7 @@ Aplikasi juga dapat memeriksa endpoint ketika startup atau pada kesempatan terte
 
 ### 11.4 Update Policy
 
-Detail manifest, distribusi APK, verifikasi integritas file, dan minimum supported version belum ditetapkan dalam dokumen ini.
+Detail manifest, distribusi APK, verifikasi integritas file, dan minimum supported version diselesaikan pada implementasi.
 
 ## 12. Standard Response Format
 
@@ -999,7 +1163,7 @@ Contoh:
 
 ### 12.2 Error Response
 
-**Proposed:**
+Contoh:
 
     {
       "error": {
@@ -1021,7 +1185,7 @@ Stack trace, query database, token, secret, dan detail internal tidak boleh diki
 
 ## 13. HTTP Status Codes
 
-Status code yang direncanakan:
+Status code yang digunakan mengikuti perilaku masing-masing endpoint.
 
 | Status | Penggunaan |
 |---|---|
@@ -1041,8 +1205,6 @@ Status code yang direncanakan:
 | 500 | Kesalahan internal server. |
 | 503 | Layanan sementara tidak tersedia. |
 
-Status code final harus mengikuti perilaku masing-masing endpoint.
-
 ## 14. Pagination, Filtering, and Sorting
 
 Endpoint yang mengembalikan koleksi data dapat menyediakan pagination.
@@ -1051,11 +1213,7 @@ Rancangan awal menggunakan cursor pagination.
 
 Contoh:
 
-`?limit=50&cursor=<cursor>`
-
-Untuk pengambilan pesan yang lebih lama pada Our Chats:
-
-`?limit=50&before=<cursor>`
+`https://api.skaya.id/api/v1/ours/chats/{chat_id}/messages?limit=50&before=<cursor>`
 
 Contoh metadata:
 
@@ -1106,6 +1264,7 @@ Hak akses harus ditentukan dari session yang tervalidasi dan hubungan resource d
 - Public key digunakan untuk menghubungkan identitas kriptografis instalasi.
 - Backend harus memvalidasi status perangkat dan session.
 - Perangkat yang direvoke tidak boleh menggunakan token atau mengakses resource.
+- Kehilangan key tidak boleh otomatis memberikan identitas perangkat baru.
 
 ### 15.4 Sensitive Data
 
@@ -1116,10 +1275,11 @@ Hak akses harus ditentukan dari session yang tervalidasi dan hubungan resource d
 - Informasi lokasi hanya diberikan kepada role dan session yang berhak.
 - Public key bukan secret, tetapi tetap harus dikaitkan dengan perangkat yang benar.
 - Data fingerprint hanya digunakan sesuai kebutuhan identifikasi dan keamanan perangkat.
+- Salinan arsip chat dan isi pesan harus diperlakukan sebagai data privat.
 
 ### 15.5 Rate Limiting
 
-Rate limiting harus diterapkan terutama pada:
+Rate limiting diterapkan terutama pada:
 
 - Google authentication.
 - Refresh token.
@@ -1132,7 +1292,7 @@ Rate limiting harus diterapkan terutama pada:
 - Upload media.
 - Akses media.
 
-Batas numerik per endpoint masih TBD.
+Batas numerik per endpoint ditetapkan pada implementasi.
 
 ## 16. WebSocket and Realtime
 
@@ -1149,9 +1309,9 @@ WebSocket bukan jalur utama pengiriman data lokasi Whereabouts.
 
 Update lokasi tetap menggunakan endpoint HTTP:
 
-`POST /whereabouts/locations`
+`POST https://api.skaya.id/api/v1/ours/whereabouts/locations`
 
-Kebijakan autentikasi, event names, payload, reconnect, dan acknowledgement WebSocket akan didokumentasikan secara terpisah.
+Kebijakan autentikasi, event names, payload, reconnect, dan acknowledgement WebSocket didokumentasikan secara terpisah.
 
 ## 17. Testing Environment
 
@@ -1172,6 +1332,7 @@ Kedua perangkat digunakan untuk menguji alur Sakha dan Aya, termasuk:
 - Whereabouts tracking.
 - Push notification.
 - Media access.
+- Import dan input salinan chat.
 
 ### 17.2 Production Roles
 
@@ -1192,32 +1353,29 @@ Perangkat yang terdaftar di staging tidak otomatis menjadi perangkat terdaftar d
 
 Token, session, database, dan konfigurasi environment harus dikelola secara terpisah.
 
-## 18. Pending Decisions
+## 18. Implementation Notes
 
-Daftar berikut memuat keputusan yang masih perlu diselesaikan sebelum kontrak API dianggap final.
+Detail berikut diselesaikan pada tahap implementasi aplikasi dan backend tanpa mengubah keputusan dasar dalam dokumen ini:
 
-| Area | Keputusan yang diperlukan |
+| Area | Detail implementasi |
 |---|---|
-| Google Auth | Detail final registrasi perangkat melalui autentikasi awal atau endpoint terpisah. |
-| Devices | Prosedur recovery setelah reinstall atau kehilangan installation ID. |
-| Devices | Detail algoritma dan format fingerprint untuk audit. |
-| Device Binding | Algoritma key, challenge-response, dan rotasi key Android Keystore. |
-| Sessions | Detail response dan token rotation ketika role switching. |
-| Sessions | Kebijakan logout reguler per role. |
+| Authentication | Detail validasi token Google dan allowlist. |
+| Devices | Prosedur pemulihan instalasi setelah reinstall. |
+| Device Binding | Algoritma key, format public key, challenge-response, dan rotasi key. |
+| Sessions | Detail response dan token rotation ketika pergantian role. |
 | Token | Absolute lifetime dan idle timeout refresh token. |
 | Home | Field dan struktur response Home. |
-| Chats | Detail format metadata import. |
-| Chats | Detail algoritma identitas pesan untuk deduplikasi. |
-| Chats | Detail format error per item dan penanganan attachment. |
+| Chats | Detail parser untuk variasi format export WhatsApp. |
+| Chats | Algoritma identitas pesan untuk deduplikasi. |
+| Chats | Penanganan username yang tidak cocok dengan pemetaan. |
+| Chats | Detail attachment dan error per item. |
 | Signals | Daftar `type` dan struktur payload final. |
 | Signals | Detail status delivery dan acknowledgement. |
-| Whereabouts | Detail lifecycle tracking session dan expiry. |
+| Whereabouts | Lifecycle tracking session, expiry, dan penanganan perangkat offline. |
 | Whereabouts | Idempotency dan penanganan update lokasi terlambat. |
-| Whereabouts | Detail mekanisme penghentian sesi ketika perangkat offline. |
 | Media | Daftar MIME type dan format media yang didukung. |
 | Media | Detail range request dan streaming media. |
 | App Updates | Struktur manifest dan verifikasi integritas APK. |
-| API | Standarisasi response envelope seluruh endpoint. |
 | API | Batas rate limit dan pagination per endpoint. |
 | Realtime | Event names, payload, autentikasi, dan reconnect policy. |
 
@@ -1235,4 +1393,4 @@ Dokumen terkait tidak otomatis berubah ketika `OURS-API.md` diperbarui. Setiap p
 
 ---
 
-**End of Draft — OURS API v1**
+**End of Active Documentation — OURS API v1**
