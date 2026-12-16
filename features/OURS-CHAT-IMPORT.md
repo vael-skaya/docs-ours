@@ -54,6 +54,16 @@ Kedua format harus menghasilkan struktur data internal yang konsisten.
 
 Dukungan format tambahan tidak boleh diasumsikan tersedia sebelum parser dan pengujian format tersebut selesai.
 
+### 2.3 Identifikasi format sumber
+
+Backend harus mengidentifikasi format sumber berdasarkan pola struktur yang dikenali.
+
+- Setiap format memiliki aturan parsing header dan timestamp tersendiri.
+- Parser tidak boleh mengasumsikan seluruh ekspor WhatsApp menggunakan satu format tanggal atau pemisah yang sama.
+- Format yang tidak dikenali harus ditolak atau ditandai sebagai masalah parsing.
+- Parser tidak boleh memaksakan format yang tidak cocok menjadi pesan normal.
+- Format sumber yang teridentifikasi harus dicatat pada proses impor untuk kebutuhan diagnostik dan pemrosesan ulang.
+
 ## 3. Pemetaan Pengirim
 
 ### 3.1 Tujuan pemetaan
@@ -96,14 +106,44 @@ Backend menghasilkan pemetaan:
 - Kedua nilai harus berbeda dan tidak boleh kosong.
 - Pemetaan berlaku untuk seluruh pesan dalam satu proses impor.
 - Nilai pemetaan disimpan pada `chat_imports` agar konteks identitas pengirim tetap tersedia untuk audit dan pemrosesan ulang.
-- Backend membandingkan nama pengirim yang ditemukan pada sumber dengan kedua nilai pemetaan.
+- Backend membandingkan nama pengirim yang ditemukan pada header sumber dengan kedua nilai pemetaan.
 - Perbandingan harus dilakukan secara konsisten dan tidak boleh menghasilkan kecocokan ambigu.
+- Backend tidak boleh menggunakan pencarian substring, pencarian kata, atau pencocokan sebagian untuk menentukan pengirim.
 - Backend tidak boleh menebak identitas pengirim yang tidak cocok dengan pemetaan.
 - Pengirim yang tidak dikenal harus ditandai sebagai masalah parsing atau validasi.
 - Pesan dari pengirim yang tidak dikenal tidak boleh secara otomatis dimasukkan ke role Aya maupun Sakha.
 - Pesan sistem WhatsApp diproses secara terpisah dan dapat menggunakan `sender_role = system`.
 
-Jika ditemukan pengirim yang tidak dikenali, hasil impor harus menunjukkan adanya masalah tersebut melalui ringkasan dan status proses yang sesuai.
+### 3.4 Normalisasi username
+
+Sebelum membandingkan username dari header dengan input pengguna, backend boleh melakukan normalisasi terbatas:
+
+- Menghapus whitespace yang tidak diperlukan pada awal dan akhir label.
+- Menormalisasi representasi Unicode menggunakan NFC.
+- Menggunakan aturan perbandingan yang konsisten untuk seluruh proses impor.
+
+Normalisasi tidak boleh mengubah identitas pengirim secara agresif.
+
+Backend tidak boleh:
+
+- Menghapus karakter secara sembarangan.
+- Menggunakan pencocokan sebagian.
+- Menganggap dua nama berbeda sebagai orang yang sama hanya karena memiliki sebagian teks yang serupa.
+- Menggunakan isi pesan untuk melengkapi atau menebak nama pengirim.
+
+Nilai asli dari sumber tetap dipertahankan pada `sender_username`. Hasil normalisasi hanya digunakan untuk proses pencocokan.
+
+### 3.5 Pengirim tidak dikenal
+
+Jika ditemukan label pengirim yang tidak cocok dengan pemetaan:
+
+- Backend mencatat label pengirim asli.
+- Pesan ditandai sebagai tidak dikenal atau mengalami masalah pemetaan.
+- Backend tidak boleh memasukkannya ke role Aya atau Sakha.
+- Ringkasan hasil impor harus menunjukkan jumlah dan informasi diagnostik pengirim yang tidak dikenal.
+- Pengguna dapat memperbaiki pemetaan dan menjalankan kembali proses impor sesuai mekanisme yang disediakan.
+
+Pesan tidak boleh diam-diam kehilangan identitas pengirim atau ditampilkan seolah-olah berasal dari salah satu role.
 
 ## 4. Aturan Parsing
 
@@ -111,22 +151,101 @@ Parsing dilakukan sepenuhnya di backend.
 
 ### 4.1 Identifikasi pesan
 
-- Backend mengenali awal pesan berdasarkan pola timestamp dan pemisah pengirim.
-- Nama pengirim diambil dari bagian header pesan sesuai format sumber.
-- Baris yang tidak cocok dengan pola awal pesan baru dianggap sebagai lanjutan isi pesan sebelumnya.
+- Backend mengenali awal pesan berdasarkan pola timestamp dan struktur header sesuai format sumber.
+- Nama pengirim diambil hanya dari bagian header pesan.
+- Baris yang tidak cocok dengan pola awal pesan baru dianggap sebagai lanjutan isi pesan sebelumnya, selama struktur sumber memungkinkan.
 - Pesan multi-baris harus tetap disimpan sebagai satu pesan.
 - Pesan sistem WhatsApp yang tidak memiliki pengirim biasa harus diklasifikasikan secara terpisah.
 - Pesan yang tidak dapat dikenali secara aman tidak boleh dipaksakan menjadi pesan biasa.
 
-### 4.2 Timestamp
+### 4.2 Parsing header menggunakan regex
 
-- Timestamp dinormalisasi ke format internal yang konsisten.
+Regex digunakan untuk mengenali struktur awal pesan berdasarkan format sumber yang telah diidentifikasi.
+
+Contoh pola konseptual untuk format salinan chat:
+
+```regex
+^\[(?<timestamp>[^\]]+)\]\s(?<sender>[^:\r\n]+):\s?
+```
+
+Contoh tersebut hanya menggambarkan pemisahan timestamp dan pengirim. Implementasi sebenarnya harus menggunakan parser timestamp yang sesuai dengan format sumber dan melakukan validasi struktur lebih lanjut.
+
+Aturan implementasi:
+
+1. Parsing dilakukan per baris dengan mempertahankan urutan sumber.
+2. Regex harus menggunakan anchor awal baris (`^`) agar hanya mengenali struktur header pada awal baris.
+3. Timestamp harus berada pada posisi header sesuai format sumber.
+4. Pengirim diambil dari bagian header sebelum pemisah isi pesan.
+5. Isi pesan dimulai setelah pemisah header dan tidak boleh ikut digunakan untuk menentukan identitas pengirim.
+6. Baris yang tidak cocok dengan pola header diperlakukan sebagai lanjutan isi pesan sebelumnya apabila konteksnya valid.
+7. Setiap format sumber harus memiliki pola dan pengujian parsing tersendiri.
+
+**Penting:** Backend tidak boleh mencari kemunculan username seperti `aya`, `kha`, atau `sakha` di seluruh isi pesan untuk menentukan pengirim.
+
+Contoh:
+
+```text
+[9/8/2025, 18.21] aya: kha, di ruang dosir masih banyak banget kerjaannya?
+```
+
+Hasil parsing:
+
+| Field | Nilai |
+|---|---|
+| `sender_username` | `aya` |
+| `sender_role` | `aya` |
+| `message_text` | `kha, di ruang dosir masih banyak banget kerjaannya?` |
+
+Kata `kha` pada isi pesan tidak boleh dianggap sebagai pengirim Sakha.
+
+Prinsip ini juga berlaku apabila isi pesan menyebut nama pengirim lain, username yang sama, atau kata yang kebetulan menyerupai label pengirim.
+
+### 4.3 Timestamp pesan
+
+Setiap pesan memiliki waktu yang berasal dari arsip percakapan.
+
+Timestamp pesan merupakan waktu ketika pesan dikirim atau tercatat dalam sumber WhatsApp, bukan waktu ketika pesan dimasukkan ke database Ours.
+
+Aturan:
+
+- Timestamp sumber harus diparsing berdasarkan format tanggal dan waktu yang teridentifikasi.
+- Timestamp asli dari sumber dipertahankan untuk kebutuhan audit dan pemrosesan ulang.
+- Timestamp hasil parsing dinormalisasi ke format internal yang konsisten.
+- Timestamp pesan digunakan sebagai acuan tanggal dan jam ketika pesan dirender di Ours Chat.
 - Urutan pesan sumber harus dipertahankan.
 - Zona waktu sumber harus ditentukan berdasarkan konteks arsip yang diketahui.
 - Backend tidak boleh menebak zona waktu secara diam-diam.
 - Jika timestamp tidak dapat diparsing, pesan terkait ditandai sebagai masalah parsing dan tidak boleh diberi timestamp hasil tebakan.
 
-### 4.3 Isi pesan
+Untuk penyimpanan, timestamp yang telah dinormalisasi menggunakan tipe waktu yang mendukung zona waktu, seperti PostgreSQL `TIMESTAMPTZ`, dan disimpan secara konsisten dalam UTC.
+
+Informasi timestamp asli dan konteks timezone harus tetap tersedia agar nilai sumber tidak hilang akibat normalisasi.
+
+### 4.4 Timestamp penyimpanan database
+
+Selain waktu pesan dari sumber, setiap record pesan memiliki timestamp yang menunjukkan kapan data tersebut dibuat di database Ours.
+
+Gunakan `created_at` untuk mencatat waktu pembuatan record di database.
+
+Aturan:
+
+- `message_timestamp` berasal dari timestamp percakapan pada arsip.
+- `created_at` berasal dari waktu record dibuat di database.
+- Kedua nilai memiliki tujuan berbeda dan tidak boleh saling menggantikan.
+- `created_at` harus dibuat oleh backend atau database, bukan dipercaya dari client.
+- Retry atau pemrosesan ulang tidak boleh mengubah `created_at` record yang sudah berhasil dibuat.
+- Waktu penyimpanan tidak boleh digunakan sebagai pengganti timestamp pesan ketika merender percakapan.
+
+Contoh:
+
+| Field | Nilai | Kegunaan |
+|---|---|---|
+| `message_timestamp` | 2025-09-08 18:21 | Waktu pesan dikirim menurut arsip |
+| `created_at` | 2026-12-16 10:30 | Waktu record dimasukkan ke database |
+
+Dengan demikian, meskipun percakapan diimpor pada tahun 2026, Ours Chat tetap menampilkan pesan pada tanggal dan jam aslinya di tahun 2025.
+
+### 4.5 Isi pesan
 
 - Pertahankan isi teks asli sedekat mungkin.
 - Jangan menghapus tanda baca, emoji, kapitalisasi, atau whitespace secara agresif.
@@ -134,7 +253,7 @@ Parsing dilakukan sepenuhnya di backend.
 - Isi pesan yang kosong diperbolehkan apabila pesan memang tidak memiliki teks, misalnya pesan yang hanya berisi lampiran.
 - Metadata tambahan dapat disimpan terpisah tanpa mengubah isi pesan asli.
 
-### 4.4 Lampiran
+### 4.6 Lampiran
 
 - Identifikasi nama file lampiran dari struktur sumber.
 - Lampiran yang muncul sebagai baris terpisah harus dikaitkan dengan pesan yang benar berdasarkan struktur dan urutan sumber.
@@ -185,12 +304,13 @@ Alur konseptual:
 5. Backend menjadwalkan proses parsing dan impor.
 6. Worker mengambil pekerjaan dan mengubah status menjadi `processing`.
 7. Parser membaca sumber dan membentuk pesan individual.
-8. Backend memetakan pengirim ke role Ours.
-9. Backend memeriksa fingerprint dan deduplikasi.
-10. Pesan serta metadata yang valid disimpan ke PostgreSQL.
-11. Media yang didukung diproses dan disimpan ke MinIO.
-12. Backend memperbarui progres dan ringkasan hasil.
-13. Setelah seluruh pekerjaan selesai, status impor diperbarui sesuai hasil akhirnya.
+8. Backend memisahkan header, timestamp, pengirim, dan isi pesan.
+9. Backend memetakan pengirim ke role Ours berdasarkan hasil parsing header.
+10. Backend memeriksa fingerprint dan deduplikasi.
+11. Pesan serta metadata yang valid disimpan ke PostgreSQL.
+12. Media yang didukung diproses dan disimpan ke MinIO.
+13. Backend memperbarui progres dan ringkasan hasil.
+14. Setelah seluruh pekerjaan selesai, status impor diperbarui sesuai hasil akhirnya.
 
 Kegagalan satu pesan atau lampiran tidak boleh membuat sistem diam-diam menganggap seluruh impor berhasil.
 
@@ -203,6 +323,7 @@ Ringkasan hasil impor setidaknya mencakup:
 - Pesan duplikat.
 - Pesan yang dilewati.
 - Pesan yang gagal diproses.
+- Pesan dengan pengirim tidak dikenal.
 - Lampiran yang berhasil diproses.
 - Lampiran yang gagal diproses.
 - Ringkasan error yang aman untuk debugging.
@@ -282,13 +403,32 @@ Struktur utama yang digunakan:
 - `chat_messages.sender_username` menyimpan nama pengirim asli dari sumber.
 - `chat_messages.sender_role` menyimpan hasil pemetaan menjadi `aya`, `sakha`, atau `system`.
 
-### 8.2 Prinsip penyimpanan pesan
+### 8.2 Timestamp pesan dan penyimpanan
+
+Setiap pesan harus membedakan waktu percakapan dari waktu penyimpanan database.
+
+| Field konseptual | Sumber | Kegunaan |
+|---|---|---|
+| `source_timestamp` | Arsip WhatsApp | Mempertahankan representasi tanggal dan waktu asli dari sumber |
+| `message_timestamp` | Hasil parsing backend | Menyimpan waktu pesan yang telah dinormalisasi untuk ditampilkan di Ours Chat |
+| `created_at` | Backend/database | Mencatat waktu record pesan dibuat di database |
+
+Ketentuan:
+
+- `source_timestamp` tidak boleh diisi menggunakan waktu impor.
+- `message_timestamp` tidak boleh menggunakan `created_at` sebagai fallback.
+- `created_at` dibuat oleh backend/database dan tidak berasal dari arsip maupun client.
+- Timestamp harus konsisten dalam penyimpanan dan konversi timezone.
+- Detail kolom dan tipe data final mengikuti `technical/OURS-DATA-MODEL.md`.
+
+### 8.3 Prinsip penyimpanan pesan
 
 - Satu pesan sumber menjadi satu record `chat_messages`.
 - Pesan multi-baris tidak dipecah menjadi beberapa record.
 - Pesan sistem dibedakan dari pesan pengguna.
 - Pesan tanpa teks tetap dapat disimpan jika struktur sumber dan metadata pesannya valid.
 - Pesan yang gagal diproses tidak boleh dimasukkan sebagai pesan normal tanpa penanda masalah.
+- Timestamp pesan dan timestamp penyimpanan harus tetap terpisah.
 
 Detail kolom, tipe data, constraint, dan relasi final mengikuti `technical/OURS-DATA-MODEL.md`.
 
@@ -336,6 +476,8 @@ Jangan mengonversi seluruh media animasi ketika impor awal. Metadata dan placeho
 - Error yang ditampilkan kepada client harus aman dan tidak membocorkan detail internal server.
 - File yang gagal diproses tidak boleh diam-diam dianggap berhasil.
 - Akses baca arsip dan media tetap harus divalidasi oleh backend.
+- Parser harus membatasi ukuran input, jumlah baris, dan penggunaan resource agar arsip yang tidak wajar tidak menyebabkan konsumsi resource berlebihan.
+- Proses parsing harus memperlakukan seluruh isi arsip sebagai data tidak tepercaya.
 
 ## 11. Penanganan Kegagalan
 
@@ -344,7 +486,10 @@ Sistem harus mampu menangani kondisi berikut:
 - File tidak valid atau rusak.
 - Format ekspor tidak dikenali.
 - Timestamp tidak dapat diparsing.
+- Zona waktu sumber tidak diketahui.
+- Header pesan tidak dapat dikenali.
 - Nama pengirim tidak cocok dengan pemetaan.
+- Isi pesan mengandung nama yang sama dengan username pengirim lain.
 - Pesan tidak dapat diproses.
 - Lampiran tidak ditemukan.
 - Lampiran tidak didukung.
@@ -355,6 +500,8 @@ Sistem harus mampu menangani kondisi berikut:
 - Sumber yang sama dikirim kembali.
 
 Kegagalan harus tercermin pada status dan ringkasan impor. Proses retry harus mempertahankan idempotensi.
+
+Parser tidak boleh mengubah pesan yang gagal dikenali menjadi pesan normal hanya untuk melanjutkan proses.
 
 ## 12. Status Impor
 
