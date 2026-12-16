@@ -1,6 +1,6 @@
 # OURS — Data Model
 
-> **Status:** Active — rancangan konseptual  
+> **Status:** Active
 > **API:** Ours API v1  
 > **Database utama:** PostgreSQL  
 > **Object storage:** MinIO  
@@ -312,8 +312,8 @@ Kolom konseptual:
 | `source_type` | `file` atau `text` |
 | `source_label` | Label sumber import |
 | `source_fingerprint` | SHA-256 sumber jika tersedia |
-| `aya_username` | Username WhatsApp yang dipetakan sebagai Aya |
-| `sakha_username` | Username WhatsApp yang dipetakan sebagai Sakha |
+| `aya_username` | Nama pengirim pada ekspor WhatsApp yang dipetakan sebagai Aya |
+| `sakha_username` | Nama pengirim pada ekspor WhatsApp yang dipetakan sebagai Sakha |
 | `conversation_name` | Nama percakapan opsional |
 | `status` | Status proses import |
 | `total_messages` | Jumlah pesan yang ditemukan |
@@ -336,70 +336,23 @@ Status import:
 
 Aturan:
 
-- `aya_username` dan `sakha_username` wajib diberikan sebelum import dikirim.
-- Kedua username digunakan untuk menentukan pemetaan pengirim.
-- Username harus cocok dengan identitas pengirim pada sumber yang diimpor.
-- Backend tidak boleh menebak identitas pengirim yang tidak cocok.
-- Jika ditemukan pengirim yang tidak dikenali, pesan terkait harus ditandai sebagai masalah parsing atau validasi.
+- `aya_username` dan `sakha_username` wajib diberikan melalui input frontend sebelum import dikirim.
+- Kedua input digunakan untuk memetakan nama pengirim yang muncul pada hasil ekspor WhatsApp ke role Ours.
+- Nilai yang dimasukkan merupakan nama pengirim sebagaimana tertulis pada ekspor chat, bukan username akun atau nomor telepon WhatsApp.
+- Contohnya, jika ekspor chat berisi pengirim `aya` dan `kha`, pengguna mengisi:
+  - `aya_username = aya`
+  - `sakha_username = kha`
+- Backend menggunakan pemetaan tersebut untuk menentukan apakah setiap pesan berasal dari role `aya` atau `sakha`.
+- Pemetaan berlaku untuk seluruh pesan dalam satu proses import.
+- Nilai pemetaan harus cocok dengan nama pengirim pada sumber yang diimpor. Backend tidak boleh menebak identitas pengirim yang tidak cocok.
+- Kedua nilai pemetaan harus berbeda dan tidak boleh kosong.
+- Jika ditemukan pengirim yang tidak dikenali, pesan terkait tidak boleh secara otomatis dimasukkan ke role Aya atau Sakha. Pesan tersebut ditandai sebagai masalah parsing atau validasi.
 - `source_type = file` menggunakan upload file.
 - `source_type = text` menggunakan teks yang ditempel langsung.
 - Kedua jenis sumber menggunakan aturan parsing dan pemetaan pengirim yang sama.
 - File TXT dibatasi maksimal 10 MB sesuai kontrak API.
 - Import berjalan sebagai proses asynchronous agar request upload tidak harus menunggu seluruh arsip selesai diproses.
 - Hasil import menyediakan ringkasan jumlah pesan yang berhasil, duplikat, dilewati, dan gagal.
-
-### 5.2 `chat_import_batches`
-
-Mewakili kelompok pesan yang diproses dalam satu import.
-
-Tabel ini memisahkan satu proses import secara keseluruhan dari batch pemrosesan internal.
-
-Kolom konseptual:
-
-| Kolom | Keterangan |
-|---|---|
-| `id` | UUID primary key |
-| `import_id` | FK ke `chat_imports.id` |
-| `batch_number` | Nomor urut batch |
-| `status` | `queued`, `processing`, `completed`, atau `failed` |
-| `first_message_index` | Posisi pesan pertama pada sumber |
-| `last_message_index` | Posisi pesan terakhir pada sumber |
-| `total_messages` | Jumlah pesan dalam batch |
-| `inserted_messages` | Jumlah pesan baru |
-| `duplicate_messages` | Jumlah pesan duplikat |
-| `failed_messages` | Jumlah pesan gagal |
-| `started_at` | Waktu mulai |
-| `completed_at` | Waktu selesai |
-| `created_at` | Waktu batch dibuat |
-
-Aturan:
-
-- Satu batch berisi maksimal 25 pesan.
-- Batch diproses secara terkontrol.
-- Kegagalan satu batch tidak harus membatalkan seluruh proses import.
-- Batch yang gagal dapat dicoba ulang tanpa membuat duplikat.
-- Status akhir `chat_imports` dihitung dari hasil keseluruhan batch.
-- Batas batch merupakan kebijakan pemrosesan internal dan tidak mengubah prinsip satu pesan sebagai satu record.
-
-### 5.3 `conversations`
-
-Mewakili percakapan yang ditemukan di dalam arsip.
-
-Kolom konseptual:
-
-- `id`
-- `external_conversation_key`
-- `title`
-- `source_type`
-- `created_at`
-- `updated_at`
-
-Aturan:
-
-- Satu conversation dapat memiliki banyak pesan.
-- Identitas conversation harus cukup stabil untuk mendukung import ulang dan deduplikasi.
-- Jika sumber tidak menyediakan identifier conversation yang stabil, backend menggunakan identitas sumber yang telah dinormalisasi.
-- Nama conversation dapat digunakan untuk tampilan, tetapi tidak menjadi satu-satunya identitas internal.
 
 ### 5.4 `chat_messages`
 
@@ -413,7 +366,7 @@ Kolom konseptual:
 | `conversation_id` | FK ke `conversations.id` |
 | `import_id` | FK ke import yang pertama kali memasukkan pesan |
 | `sender_role` | `sakha`, `aya`, atau `system` |
-| `sender_username` | Username sumber yang cocok dengan pemetaan import |
+| `sender_username` | Nama pengirim sebagaimana tertulis pada sumber WhatsApp |
 | `sender_label` | Label pengirim dari sumber |
 | `source_message_key` | Identifier pesan dari sumber jika tersedia |
 | `source_message_index` | Posisi pesan dalam sumber |
@@ -430,36 +383,15 @@ Aturan:
 
 - Satu pesan WhatsApp menjadi satu record `chat_messages`.
 - Pesan multi-baris tetap menjadi satu record, bukan beberapa record.
-- `sender_role` ditentukan melalui pemetaan username yang diberikan pengguna.
+- `sender_username` menyimpan nama pengirim asli yang ditemukan pada sumber.
+- `sender_role` ditentukan dengan membandingkan `sender_username` terhadap `aya_username` dan `sakha_username` pada record `chat_imports` terkait.
+- Jika `sender_username` cocok dengan `aya_username`, maka `sender_role = aya`.
+- Jika `sender_username` cocok dengan `sakha_username`, maka `sender_role = sakha`.
 - Pesan sistem WhatsApp dapat menggunakan `sender_role = system`.
-- Pesan yang tidak dapat dipetakan tidak boleh secara otomatis dianggap berasal dari Sakha atau Aya.
+- Pesan dari pengirim yang tidak cocok dengan kedua pemetaan tidak boleh secara otomatis dianggap berasal dari Sakha atau Aya.
 - `content_text` boleh null untuk pesan yang tidak memiliki isi teks.
 - `is_starred` disiapkan sejak awal agar fitur starred messages dapat ditambahkan tanpa mengubah konsep penyimpanan dasar.
 - Pesan yang sama dari import ulang tidak boleh membuat record baru apabila identitas sumbernya dapat dikenali sebagai duplikat.
-
-### 5.5 `chat_message_attachments`
-
-Relasi satu-ke-banyak antara pesan dan lampiran agar satu pesan dapat memiliki lebih dari satu media.
-
-Kolom konseptual:
-
-- `id`
-- `message_id`
-- `media_id` — nullable ketika file belum diimpor ke MinIO.
-- `original_filename`
-- `attachment_type`
-- `mime_type`
-- `import_status`
-- `display_placeholder`
-- `created_at`
-
-Aturan:
-
-- Satu pesan dapat memiliki nol atau lebih lampiran.
-- Lampiran yang belum didukung tetap dapat direpresentasikan sebagai placeholder.
-- `media_id` baru diisi ketika objek berhasil disimpan dan metadata media tersedia.
-- Lampiran yang gagal diimpor tidak boleh membuat record pesan utama hilang.
-- File fisik berada di MinIO, sedangkan relasi dan metadata berada di PostgreSQL.
 
 ### 5.6 Parsing dan Import
 
@@ -467,10 +399,24 @@ Ketentuan parsing:
 
 - Parsing dilakukan di server, bukan di aplikasi Android.
 - Server menerima file TXT atau teks yang ditempel pengguna.
-- Server menggunakan `aya_username` dan `sakha_username` untuk memetakan pengirim.
-- Awalan timestamp dan pengirim digunakan untuk mengenali awal pesan baru.
+- Sebelum import dikirim, frontend menyediakan dua input pemetaan pengirim:
+  - **Username Aya:** nama pengirim Aya sebagaimana tertulis pada ekspor WhatsApp.
+  - **Username Sakha:** nama pengirim Sakha sebagaimana tertulis pada ekspor WhatsApp.
+- Contoh sumber:
+
+  ```text
+  [9/8/2025, 18.21] aya: kha, di ruang dosir masih banyak banget kerjaannya?
+  [9/8/2025, 20.11] kha: Masih banyak banget
+  ```
+
+- Dengan input `Username Aya = aya` dan `Username Sakha = kha`, backend memetakan pesan pertama sebagai role `aya` dan pesan kedua sebagai role `sakha`.
+- Nilai pemetaan disimpan pada record `chat_imports` agar proses parsing dan audit tetap memiliki konteks identitas pengirim yang digunakan saat import.
+- Awalan timestamp dan nama pengirim digunakan untuk mengenali awal pesan baru.
+- Nama pengirim diambil dari bagian antara timestamp dan pemisah `:`.
 - Baris lanjutan yang tidak memiliki awalan pesan baru menjadi bagian dari isi pesan sebelumnya.
+- Pencocokan nama pengirim harus menggunakan pemetaan yang diberikan pengguna, bukan berdasarkan isi pesan atau perkiraan backend.
 - Pesan sistem WhatsApp dikenali secara terpisah.
+- Pesan dengan nama pengirim yang tidak dikenal harus ditandai sebagai masalah parsing atau validasi dan tidak boleh dipetakan secara otomatis ke salah satu role.
 - Timestamp dinormalisasi dan disimpan sebagai waktu yang konsisten.
 - Zona waktu sumber harus diperhitungkan ketika parsing.
 - Format tanggal dan waktu harus diuji terhadap ekspor WhatsApp yang sebenarnya.
