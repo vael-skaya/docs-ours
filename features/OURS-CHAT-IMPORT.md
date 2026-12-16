@@ -1,25 +1,34 @@
 # OURS — Chat Import
 
-> **Status:** Planned — spesifikasi parser dan impor awal
-> **Sumber pertama:** WhatsApp TXT export with media
-> **Penyimpanan:** PostgreSQL untuk pesan/metadata, MinIO untuk file media yang didukung
+> **Status:** Planned — spesifikasi parser dan proses impor awal  
+> **Sumber utama:** WhatsApp TXT export with media  
+> **Backend processing:** Server-side asynchronous processing  
+> **Penyimpanan:** PostgreSQL untuk pesan dan metadata, MinIO untuk media yang didukung
 
-## 1. Tujuan dan batasan tahap awal
+## 1. Tujuan dan Ruang Lingkup
 
-Our Chats adalah arsip percakapan WhatsApp yang diimpor, bukan sistem chat baru.
+Our Chats merupakan fitur untuk menyimpan dan membaca arsip percakapan WhatsApp yang diimpor ke Ours. Fitur ini bukan sistem chat baru dan tidak menyediakan pengiriman pesan secara realtime.
 
 Tahap awal memprioritaskan:
-- Pesan teks.
-- Pengirim dan timestamp.
-- Urutan pesan.
-- Pesan multi-baris.
-- Metadata lampiran dan placeholder untuk media yang belum didukung.
 
-Sumber arsip yang disiapkan pengguna berada di `D:\skaya\arsip-chat\arsip-chat-masa-pkl.txt`. File harus diunggah atau disediakan ke proses impor yang berwenang; path lokal Windows tersebut bukan path yang dapat dibaca langsung oleh server.
+- Impor pesan teks.
+- Identifikasi pengirim berdasarkan pemetaan username sumber.
+- Parsing timestamp dan urutan pesan.
+- Dukungan pesan multi-baris.
+- Identifikasi pesan sistem WhatsApp.
+- Pencatatan metadata lampiran.
+- Deduplikasi agar proses impor ulang tidak menghasilkan pesan ganda.
+- Penyimpanan arsip secara privat.
 
-## 2. Format sumber yang diketahui
+Seluruh proses parsing dan penyimpanan dilakukan oleh backend. Android hanya bertugas menyediakan sumber arsip, input pemetaan pengirim, menampilkan progres, dan menyajikan hasil impor.
 
-Contoh ekspor dengan media:
+## 2. Format Sumber
+
+### 2.1 Sumber utama
+
+Format utama yang digunakan adalah WhatsApp TXT export with media.
+
+Contoh:
 
 ```text
 08/08/25 17.36 - aya: sakha, makasih banyaaak udah ngelarin tdes
@@ -28,95 +37,370 @@ Contoh ekspor dengan media:
 08/08/25 18.18 - aya: ‎STK-20250808-WA0030.webp (file terlampir)
 ```
 
-Contoh salinan chat:
+Format ini dipilih karena nama file lampiran dapat dipertahankan sebagai metadata dan dikaitkan dengan pesan yang sesuai.
+
+### 2.2 Format tambahan
+
+Format salinan chat juga dapat digunakan sebagai sumber tambahan setelah parser utama stabil.
+
+Contoh:
 
 ```text
-[8/8/2025, 17.36] aya: sakha, makasih banyaaak udah ngelarin tdes
-[8/8/2025, 17.37] kha: sama-sama aya
+[9/8/2025, 18.21] aya: kha, di ruang dosir masih banyak banget kerjaannya?
+[9/8/2025, 20.11] kha: Masih banyak banget
 ```
 
-Sumber utama yang dipilih adalah ekspor TXT dengan media karena nama file lampiran dapat dipertahankan. Format salinan chat dapat dipertimbangkan sebagai format tambahan setelah parser utama stabil.
+Kedua format harus menghasilkan struktur data internal yang konsisten.
 
-## 3. Aturan parsing
+Dukungan format tambahan tidak boleh diasumsikan tersedia sebelum parser dan pengujian format tersebut selesai.
 
-- Kenali awalan pesan berdasarkan pola timestamp dan pemisah pengirim.
-- Baris berikutnya yang tidak cocok dengan pola awal pesan baru dianggap lanjutan isi pesan sebelumnya.
-- Kenali pesan sistem WhatsApp yang tidak memiliki pengirim biasa dan klasifikasikan terpisah.
-- Normalisasi tanggal/waktu ke representasi internal yang konsisten; timezone sumber harus ditetapkan dari konteks arsip dan tidak boleh ditebak diam-diam.
-- Pertahankan teks asli sedekat mungkin. Jangan menghapus tanda baca, emoji, kapitalisasi, atau whitespace secara agresif.
-- Lampiran yang muncul sebagai baris terpisah perlu dikaitkan ke pesan yang benar berdasarkan struktur arsip dan urutannya.
-- Nama file, ekstensi, MIME/type hasil identifikasi, dan status impor disimpan sebagai metadata lampiran.
+## 3. Pemetaan Pengirim
 
-## 4. Dukungan media bertahap
+### 3.1 Tujuan pemetaan
 
-### Tahap 1 — teks dan placeholder
+Nama pengirim yang ditemukan pada ekspor WhatsApp harus dipetakan ke role Ours agar sistem dapat membedakan pesan Sakha dan Aya.
 
-- Impor pesan teks.
-- Catat nama file dan tipe lampiran jika tersedia.
-- Tampilkan placeholder untuk media yang belum diimpor.
-- Stiker animasi, GIF, video, dan audio belum perlu dirender.
+Frontend menyediakan dua input sebelum proses impor dikirim:
 
-### Tahap 2 — gambar dan stiker statis
+- **Username Aya:** nama pengirim Aya sebagaimana tertulis pada ekspor WhatsApp.
+- **Username Sakha:** nama pengirim Sakha sebagaimana tertulis pada ekspor WhatsApp.
 
-- Impor foto/gambar umum dan stiker statis WebP.
-- Simpan objek di MinIO dan metadata di PostgreSQL.
-- Pertahankan nama file asli sebagai metadata, bukan sebagai object key publik.
+Nilai tersebut merupakan label pengirim pada file ekspor, bukan username akun WhatsApp, nomor telepon, atau username akun Ours.
 
-### Tahap 3 — media kompleks
+### 3.2 Contoh pemetaan
 
-Evaluasi stiker animasi, GIF, video, audio, dan voice note setelah format sumber serta kebutuhan pemutaran diketahui. Jangan mengonversi semua media animasi saat impor awal. Pertahankan placeholder dan metadata sumber agar dukungan dapat ditambahkan kemudian.
+Jika sumber memiliki pengirim:
 
-## 5. Batch dan progres
+```text
+[9/8/2025, 18.21] aya: kha, di ruang dosir masih banyak banget kerjaannya?
+[9/8/2025, 20.11] kha: Masih banyak banget
+```
+
+Pengguna mengisi:
+
+| Input | Nilai |
+|---|---|
+| Username Aya | `aya` |
+| Username Sakha | `kha` |
+
+Backend menghasilkan pemetaan:
+
+| Pengirim sumber | `sender_role` |
+|---|---|
+| `aya` | `aya` |
+| `kha` | `sakha` |
+
+### 3.3 Aturan pemetaan
+
+- Kedua input wajib diisi sebelum impor dimulai.
+- Kedua nilai harus berbeda dan tidak boleh kosong.
+- Pemetaan berlaku untuk seluruh pesan dalam satu proses impor.
+- Nilai pemetaan disimpan pada `chat_imports` agar konteks identitas pengirim tetap tersedia untuk audit dan pemrosesan ulang.
+- Backend membandingkan nama pengirim yang ditemukan pada sumber dengan kedua nilai pemetaan.
+- Perbandingan harus dilakukan secara konsisten dan tidak boleh menghasilkan kecocokan ambigu.
+- Backend tidak boleh menebak identitas pengirim yang tidak cocok dengan pemetaan.
+- Pengirim yang tidak dikenal harus ditandai sebagai masalah parsing atau validasi.
+- Pesan dari pengirim yang tidak dikenal tidak boleh secara otomatis dimasukkan ke role Aya maupun Sakha.
+- Pesan sistem WhatsApp diproses secara terpisah dan dapat menggunakan `sender_role = system`.
+
+Jika ditemukan pengirim yang tidak dikenali, hasil impor harus menunjukkan adanya masalah tersebut melalui ringkasan dan status proses yang sesuai.
+
+## 4. Aturan Parsing
+
+Parsing dilakukan sepenuhnya di backend.
+
+### 4.1 Identifikasi pesan
+
+- Backend mengenali awal pesan berdasarkan pola timestamp dan pemisah pengirim.
+- Nama pengirim diambil dari bagian header pesan sesuai format sumber.
+- Baris yang tidak cocok dengan pola awal pesan baru dianggap sebagai lanjutan isi pesan sebelumnya.
+- Pesan multi-baris harus tetap disimpan sebagai satu pesan.
+- Pesan sistem WhatsApp yang tidak memiliki pengirim biasa harus diklasifikasikan secara terpisah.
+- Pesan yang tidak dapat dikenali secara aman tidak boleh dipaksakan menjadi pesan biasa.
+
+### 4.2 Timestamp
+
+- Timestamp dinormalisasi ke format internal yang konsisten.
+- Urutan pesan sumber harus dipertahankan.
+- Zona waktu sumber harus ditentukan berdasarkan konteks arsip yang diketahui.
+- Backend tidak boleh menebak zona waktu secara diam-diam.
+- Jika timestamp tidak dapat diparsing, pesan terkait ditandai sebagai masalah parsing dan tidak boleh diberi timestamp hasil tebakan.
+
+### 4.3 Isi pesan
+
+- Pertahankan isi teks asli sedekat mungkin.
+- Jangan menghapus tanda baca, emoji, kapitalisasi, atau whitespace secara agresif.
+- Pesan multi-baris tetap menjadi satu record.
+- Isi pesan yang kosong diperbolehkan apabila pesan memang tidak memiliki teks, misalnya pesan yang hanya berisi lampiran.
+- Metadata tambahan dapat disimpan terpisah tanpa mengubah isi pesan asli.
+
+### 4.4 Lampiran
+
+- Identifikasi nama file lampiran dari struktur sumber.
+- Lampiran yang muncul sebagai baris terpisah harus dikaitkan dengan pesan yang benar berdasarkan struktur dan urutan sumber.
+- Satu pesan dapat memiliki lebih dari satu lampiran.
+- Simpan nama file asli, ekstensi, MIME/type hasil identifikasi, ukuran jika tersedia, dan status pemrosesan.
+- Nama file asli hanya menjadi metadata dan tidak digunakan sebagai object key publik.
+- Lampiran yang tidak dapat diproses tetap dicatat sebagai metadata jika informasinya tersedia.
+
+## 5. Alur Impor
+
+### 5.1 Persiapan sumber
+
+Pengguna menyiapkan salah satu sumber berikut:
+
+- File WhatsApp TXT export with media.
+- Teks chat yang ditempel langsung, apabila format tersebut didukung.
+
+Frontend menyediakan input pemetaan pengirim Aya dan Sakha sebelum mengirim permintaan impor.
+
+### 5.2 Validasi awal
+
+Backend memvalidasi:
+
+- Hak akses perangkat dan role yang melakukan impor.
+- Jenis sumber yang didukung.
+- Ukuran sumber.
+- Kelengkapan input pemetaan pengirim.
+- Kedua nilai pemetaan tidak kosong dan tidak sama.
+- Integritas file atau teks sumber.
+- Kemampuan parser mengenali struktur dasar sumber.
+
+File TXT dibatasi maksimal 10 MB sesuai kontrak API.
+
+Attachment individual dibatasi maksimal 50 MB sesuai ketentuan Data Model dan API.
+
+Validasi awal tidak boleh dianggap sebagai bukti bahwa seluruh pesan dan lampiran berhasil diproses.
+
+### 5.3 Pemrosesan asynchronous
+
+Proses impor dijalankan secara asynchronous agar request awal tidak perlu menunggu seluruh arsip selesai diproses.
+
+Alur konseptual:
+
+1. Client mengirim sumber dan pemetaan pengirim ke backend.
+2. Backend memvalidasi request dan otorisasi.
+3. Backend membuat record `chat_imports`.
+4. Status awal ditetapkan menjadi `queued`.
+5. Backend menjadwalkan proses parsing dan impor.
+6. Worker mengambil pekerjaan dan mengubah status menjadi `processing`.
+7. Parser membaca sumber dan membentuk pesan individual.
+8. Backend memetakan pengirim ke role Ours.
+9. Backend memeriksa fingerprint dan deduplikasi.
+10. Pesan serta metadata yang valid disimpan ke PostgreSQL.
+11. Media yang didukung diproses dan disimpan ke MinIO.
+12. Backend memperbarui progres dan ringkasan hasil.
+13. Setelah seluruh pekerjaan selesai, status impor diperbarui sesuai hasil akhirnya.
+
+Kegagalan satu pesan atau lampiran tidak boleh membuat sistem diam-diam menganggap seluruh impor berhasil.
+
+### 5.4 Hasil impor
+
+Ringkasan hasil impor setidaknya mencakup:
+
+- Total pesan yang ditemukan.
+- Pesan baru yang berhasil disimpan.
+- Pesan duplikat.
+- Pesan yang dilewati.
+- Pesan yang gagal diproses.
+- Lampiran yang berhasil diproses.
+- Lampiran yang gagal diproses.
+- Ringkasan error yang aman untuk debugging.
+
+Informasi progres harus berasal dari status pemrosesan backend, bukan perkiraan client.
+
+## 6. Batch dan Progres
 
 - Satu batch berisi maksimal **25 pesan**.
-- Batch diproses secara terkontrol/sekuensial pada tahap awal; bukan 25 request paralel.
-- Backend melaporkan progres berdasarkan jumlah pesan yang berhasil diproses.
-- Batch gagal dapat dicoba ulang.
-- Retry tidak boleh menggandakan pesan yang sudah tersimpan.
-- Proses impor menyimpan status, ringkasan hasil, dan error yang aman untuk debugging.
+- Batch diproses secara terkontrol dan sekuensial pada tahap awal, bukan 25 request paralel.
+- Backend memperbarui progres berdasarkan jumlah pesan yang telah diproses.
+- Proses yang gagal dapat dicoba ulang sesuai kebijakan retry.
+- Retry tidak boleh menggandakan pesan yang telah berhasil disimpan.
+- Progres harus tetap konsisten apabila worker berhenti atau mengalami restart.
+- Status proses disimpan di database agar client dapat mengambil kembali informasi impor setelah aplikasi ditutup atau koneksi terputus.
 
-## 6. Fingerprint dan deduplikasi
+Pembagian batch merupakan strategi pemrosesan internal backend dan tidak mengharuskan client mengirim setiap batch secara terpisah.
 
-Kandidat awal menggunakan SHA-256 atas representasi pesan kanonis.
+## 7. Fingerprint dan Deduplikasi
 
-Urutan prioritas:
-1. Jika sumber menyediakan identifier pesan yang stabil dan dapat dipercaya, gunakan identifier tersebut sebagai kunci deduplikasi sumber.
-2. Jika tidak tersedia, hitung fingerprint dari kombinasi identitas percakapan/sumber, timestamp ternormalisasi, pengirim ternormalisasi, tipe pesan, isi teks yang dipertahankan secara konservatif, metadata/nama lampiran, dan occurrence index untuk membedakan pesan identik.
-3. Simpan komponen pembentuk fingerprint atau metadata diagnostik yang diperlukan untuk audit parser.
+Deduplikasi diperlukan untuk mencegah pesan ganda ketika sumber yang sama diimpor kembali atau ketika proses impor harus diulang.
 
-Jangan menggunakan isi pesan saja atau timestamp saja sebagai kunci. Dua pesan yang sama persis pada menit yang sama tetap dapat merupakan dua kejadian berbeda. Occurrence index harus ditentukan dari urutan pesan sumber yang stabil, bukan nomor urut lokal per batch.
+### 7.1 Strategi fingerprint
 
-Fingerprint SHA-256 adalah rancangan awal dan wajib diuji terhadap arsip nyata, termasuk:
-- Pesan identik berurutan.
+Kandidat awal menggunakan SHA-256 atas representasi pesan yang telah dinormalisasi secara konsisten.
+
+Prioritas identifikasi:
+
+1. Jika sumber menyediakan identifier pesan yang stabil dan dapat dipercaya, gunakan identifier tersebut sebagai identitas sumber.
+2. Jika tidak tersedia, hitung fingerprint dari kombinasi identitas percakapan atau sumber, timestamp ternormalisasi, pengirim ternormalisasi, tipe pesan, isi teks yang dipertahankan secara konservatif, metadata lampiran, dan occurrence index.
+3. Simpan informasi diagnostik yang diperlukan untuk menelusuri hasil deduplikasi.
+
+Jangan menggunakan isi pesan saja atau timestamp saja sebagai identitas unik.
+
+Dua pesan yang sama persis pada waktu yang sama tetap dapat merupakan dua kejadian berbeda.
+
+Occurrence index harus ditentukan berdasarkan urutan sumber yang stabil, bukan nomor urut lokal per batch.
+
+### 7.2 Pengujian deduplikasi
+
+Strategi fingerprint harus diuji terhadap:
+
+- Pesan identik yang muncul berurutan.
 - Pesan multi-baris.
 - Pesan dengan beberapa lampiran.
+- Pesan tanpa teks.
 - Ekspor dengan media dibandingkan ekspor tanpa media.
-- Impor ulang batch yang sama.
+- Impor ulang sumber yang sama.
+- Retry batch yang sama.
 - Impor arsip yang saling tumpang tindih.
 
-Gunakan constraint unik di PostgreSQL pada cakupan sumber/percakapan yang tepat. Operasi impor harus idempotent.
+### 7.3 Konsistensi database
 
-## 7. Model data konseptual
+- Gunakan constraint unik PostgreSQL pada cakupan sumber atau percakapan yang tepat.
+- Operasi impor harus idempotent.
+- Retry tidak boleh membuat record pesan baru apabila pesan yang sama telah tersimpan.
+- Deduplikasi tidak boleh menghapus pesan berbeda yang kebetulan memiliki isi sama.
 
-- `chat_imports`: satu proses impor, sumber, status, ringkasan, waktu mulai/selesai.
-- `conversations`: arsip percakapan.
-- `chat_messages`: pesan teks/metadata, timestamp, pengirim, source key, fingerprint, occurrence.
-- `chat_message_attachments`: relasi satu-ke-banyak lampiran per pesan.
-- `media_objects`: metadata object MinIO untuk file yang berhasil diimpor.
+Fingerprint SHA-256 tetap berstatus rancangan awal sampai pengujian terhadap arsip nyata selesai.
 
-## 8. Privasi dan integritas
+## 8. Model Data Konseptual
 
-- Hak impor dan baca diperiksa di backend.
-- Arsip mentah dan media tidak dibuat publik.
-- Path lokal pengguna tidak boleh diasumsikan tersedia pada server.
-- File yang gagal diimpor tidak boleh diam-diam dianggap berhasil.
-- Pesan asli tidak boleh diubah hanya untuk memudahkan rendering.
+Struktur utama yang digunakan:
 
-## 9. Belum ditetapkan
+| Tabel | Tanggung jawab |
+|---|---|
+| `chat_imports` | Menyimpan proses impor, sumber, pemetaan pengirim, status, dan ringkasan hasil |
+| `conversations` | Menyimpan identitas arsip percakapan |
+| `chat_messages` | Menyimpan setiap pesan secara individual |
+| `chat_message_attachments` | Menghubungkan pesan dengan satu atau lebih lampiran |
+| `media_objects` | Menyimpan metadata objek media di MinIO |
 
-- Format final dan variasi ekspor setelah file asli diperiksa.
-- Timezone yang benar untuk seluruh arsip.
+### 8.1 Relasi pengirim
+
+- `chat_imports.aya_username` menyimpan label pengirim sumber yang dipetakan sebagai Aya.
+- `chat_imports.sakha_username` menyimpan label pengirim sumber yang dipetakan sebagai Sakha.
+- `chat_messages.sender_username` menyimpan nama pengirim asli dari sumber.
+- `chat_messages.sender_role` menyimpan hasil pemetaan menjadi `aya`, `sakha`, atau `system`.
+
+### 8.2 Prinsip penyimpanan pesan
+
+- Satu pesan sumber menjadi satu record `chat_messages`.
+- Pesan multi-baris tidak dipecah menjadi beberapa record.
+- Pesan sistem dibedakan dari pesan pengguna.
+- Pesan tanpa teks tetap dapat disimpan jika struktur sumber dan metadata pesannya valid.
+- Pesan yang gagal diproses tidak boleh dimasukkan sebagai pesan normal tanpa penanda masalah.
+
+Detail kolom, tipe data, constraint, dan relasi final mengikuti `technical/OURS-DATA-MODEL.md`.
+
+## 9. Dukungan Media Bertahap
+
+### Tahap 1 — Teks dan placeholder
+
+- Impor pesan teks.
+- Simpan metadata lampiran yang ditemukan.
+- Tampilkan placeholder untuk media yang belum didukung.
+- Stiker animasi, GIF, video, audio, dan voice note belum perlu dirender.
+
+### Tahap 2 — Gambar dan stiker statis
+
+- Impor foto dan gambar umum.
+- Impor stiker statis WebP.
+- Simpan objek media ke MinIO.
+- Simpan metadata dan relasi media ke PostgreSQL.
+- Pertahankan nama file asli sebagai metadata, bukan sebagai object key publik.
+
+### Tahap 3 — Media kompleks
+
+Evaluasi dukungan untuk:
+
+- Stiker animasi.
+- GIF.
+- Video.
+- Audio.
+- Voice note.
+
+Dukungan tahap ini ditentukan setelah format sumber, kebutuhan pemutaran, dan biaya pemrosesan diketahui.
+
+Jangan mengonversi seluruh media animasi ketika impor awal. Metadata dan placeholder tetap dipertahankan agar dukungan dapat ditambahkan kemudian.
+
+## 10. Privasi dan Keamanan
+
+- Seluruh proses impor harus melewati autentikasi dan otorisasi backend.
+- Hak akses diperiksa berdasarkan sesi role dan perangkat yang melakukan operasi.
+- Arsip mentah dan media tidak boleh dibuat publik.
+- File yang diterima harus divalidasi berdasarkan jenis dan ukuran yang diizinkan.
+- Nama file tidak boleh langsung digunakan sebagai lokasi penyimpanan.
+- Backend tidak boleh mempercayai MIME type yang dikirim client tanpa validasi.
+- Path lokal pengguna tidak boleh diasumsikan tersedia di server.
+- Isi pesan, arsip, token, dan data privat tidak boleh dicatat ke log secara berlebihan.
+- Error yang ditampilkan kepada client harus aman dan tidak membocorkan detail internal server.
+- File yang gagal diproses tidak boleh diam-diam dianggap berhasil.
+- Akses baca arsip dan media tetap harus divalidasi oleh backend.
+
+## 11. Penanganan Kegagalan
+
+Sistem harus mampu menangani kondisi berikut:
+
+- File tidak valid atau rusak.
+- Format ekspor tidak dikenali.
+- Timestamp tidak dapat diparsing.
+- Nama pengirim tidak cocok dengan pemetaan.
+- Pesan tidak dapat diproses.
+- Lampiran tidak ditemukan.
+- Lampiran tidak didukung.
+- Upload atau penyimpanan media gagal.
+- Database tidak tersedia.
+- Worker berhenti ketika proses impor berlangsung.
+- Batch gagal dan membutuhkan retry.
+- Sumber yang sama dikirim kembali.
+
+Kegagalan harus tercermin pada status dan ringkasan impor. Proses retry harus mempertahankan idempotensi.
+
+## 12. Status Impor
+
+Status konseptual pada `chat_imports`:
+
+| Status | Keterangan |
+|---|---|
+| `queued` | Impor diterima dan menunggu pemrosesan |
+| `processing` | Backend sedang memproses sumber |
+| `completed` | Seluruh proses selesai tanpa error yang perlu dilaporkan |
+| `completed_with_errors` | Proses selesai tetapi terdapat pesan atau lampiran yang gagal atau dilewati karena masalah |
+| `failed` | Proses impor gagal dan tidak dapat diselesaikan |
+
+Status tersebut harus mencerminkan kondisi backend yang sebenarnya.
+
+Status `completed` tidak boleh digunakan jika terdapat kegagalan yang seharusnya dilaporkan sebagai error.
+
+## 13. Hal yang Belum Ditentukan
+
+Hal berikut masih memerlukan pembahasan atau pengujian:
+
+- Variasi format ekspor WhatsApp yang benar-benar digunakan setelah arsip asli diperiksa.
+- Timezone final untuk seluruh arsip.
 - Penanganan reply/quote, edit, delete, reactions, dan pesan sistem secara lengkap.
-- Strategi final deduplikasi lintas ekspor berbeda yang tidak memiliki source message ID stabil.
-- Batas ukuran file dan strategi upload arsip besar.
+- Strategi final deduplikasi lintas ekspor berbeda tanpa source message ID stabil.
+- Penanganan beberapa arsip yang berasal dari percakapan yang sama.
+- Strategi upload arsip besar jika batas sumber nantinya berubah.
+- Detail antrean worker dan kebijakan retry.
 - Dukungan media tahap 2 dan tahap 3.
+- Kebijakan retensi arsip mentah setelah impor selesai.
+- Mekanisme pemulihan jika worker berhenti di tengah proses.
+
+## 14. Dokumen Terkait
+
+- `../OURS-PROJECT-OVERVIEW.md`
+- `../architecture/OURS-ARCHITECTURE.md`
+- `../technical/OURS-API.md`
+- `../technical/OURS-DATA-MODEL.md`
+- `../technical/OURS-SECURITY.md`
+
+---
+
+## Catatan Pemeliharaan
+
+Dokumen ini menjadi acuan perilaku dan ruang lingkup fitur impor Our Chats.
+
+Perubahan harus diselaraskan dengan API, Data Model, dan Security. Hal yang belum diputuskan tetap berstatus TBD sampai dibahas dan disetujui.
+
+Jangan menganggap fitur atau dukungan media telah tersedia hanya karena sudah tercantum dalam rancangan ini.
