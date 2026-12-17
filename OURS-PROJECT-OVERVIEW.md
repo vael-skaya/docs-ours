@@ -63,42 +63,86 @@ Akun Google yang tidak terdaftar harus ditolak dengan pesan netral:
 
 > Akun Google tidak terdaftar.
 
-### 4.2 Identitas pengguna
+### 4.2 Identitas pengguna dan role
 
-Karena kedua pengguna menggunakan Google Account yang sama, identitas Sakha dan Aya dibedakan melalui peran perangkat yang dipilih ketika perangkat pertama kali didaftarkan.
+Ours memiliki dua role utama:
 
-Pilihan peran:
-- Sakha
-- Aya
+- `sakha`
+- `aya`
+
+Karena kedua pengguna menggunakan Google Account yang sama, identitas pengguna di dalam aplikasi dibedakan melalui role yang tersedia pada setiap sesi.
+
+Setiap perangkat memiliki satu `owner_role` tetap yang ditentukan ketika perangkat didaftarkan. `owner_role` merupakan identitas kepemilikan perangkat dan tidak berubah hanya karena pengguna berpindah role di dalam aplikasi.
+
+Setiap perangkat yang telah terdaftar dapat mengakses kedua role. Masing-masing role memiliki sesi autentikasi yang terpisah sehingga pergantian role tidak menghapus atau mengakhiri sesi role lainnya.
 
 ### 4.3 Batas perangkat
 
-- Maksimal satu perangkat untuk peran Sakha.
-- Maksimal satu perangkat untuk peran Aya.
-- Maksimal dua perangkat terdaftar secara keseluruhan.
+Ours menggunakan batas perangkat berikut:
+
+- Maksimal **4 perangkat terdaftar** secara keseluruhan.
+- Maksimal **2 perangkat dengan `owner_role` Sakha**.
+- Maksimal **2 perangkat dengan `owner_role` Aya**.
+- Setiap perangkat memiliki satu `owner_role` tetap.
+- Setiap perangkat dapat mengakses kedua role melalui sesi yang terpisah.
 - Tidak menggunakan pairing code.
 
-Mekanisme penggantian perangkat, pencabutan perangkat lama, dan pemulihan akses ketika perangkat hilang atau diganti masih perlu dirancang.
+Pendaftaran perangkat baru tetap harus melewati validasi backend terhadap batas tersebut.
 
-### 4.4 Alur akses
+### 4.4 Primary device
+
+Selain identitas dan status registrasi, perangkat memiliki penetapan primary device untuk masing-masing `owner_role`.
+
+Primary device merupakan perangkat utama yang ditetapkan melalui pengelolaan server/admin, bukan dipilih secara bebas ketika pengguna mengirim sebuah sinyal.
+
+Ketentuan utamanya:
+
+- Setiap `owner_role` memiliki satu primary device.
+- Primary device harus berasal dari perangkat terdaftar dengan `owner_role` yang sesuai.
+- Primary device menjadi target pengiriman Signals untuk role tersebut.
+- Perangkat lain yang terdaftar dengan `owner_role` sama tidak otomatis menerima Signals.
+- Status role yang sedang aktif di aplikasi tidak memengaruhi penentuan target.
+- Perubahan primary device dilakukan melalui pengelolaan server/admin.
+
+Jika suatu role tidak memiliki primary device aktif, pembuatan Signals yang ditujukan kepada role tersebut ditolak. Sistem tidak membuat record Signals tanpa target perangkat yang valid.
+
+Penggantian primary device ketika perangkat lama dicabut atau tidak lagi tersedia perlu dilakukan melalui pengelolaan server/admin. Mekanisme penggantian otomatis belum ditetapkan.
+
+### 4.5 Pencabutan perangkat
+
+Pencabutan perangkat merupakan tindakan server/admin, bukan fitur logout pengguna.
+
+Ketika perangkat dicabut:
+
+- Kedua sesi role pada perangkat tersebut dinonaktifkan.
+- Access token perangkat harus ditolak oleh backend meskipun masa berlaku JWT belum berakhir.
+- Slot perangkat yang digunakan dapat tersedia kembali.
+- Record perangkat tetap dipertahankan untuk kebutuhan audit.
+- Penetapan primary device perlu dievaluasi jika perangkat yang dicabut sebelumnya merupakan primary device.
+
+Ours tidak menyediakan fitur logout sebagai tindakan pengguna dalam alur penggunaan aplikasi saat ini.
+
+### 4.6 Alur akses
 
 Secara umum, alur akses direncanakan sebagai berikut:
 
 1. Pengguna melakukan Google Sign-In.
 2. Backend memverifikasi Google ID token.
 3. Backend memeriksa apakah akun Google termasuk dalam daftar yang diizinkan.
-4. Perangkat didaftarkan dan pengguna memilih peran Sakha atau Aya.
-5. Backend memvalidasi ketersediaan peran dan batas perangkat.
-6. Perangkat memperoleh kredensial autentikasi aplikasi.
-7. Pengguna dapat mengakses Ours sesuai peran dan hak aksesnya.
+4. Perangkat didaftarkan dengan `owner_role` Sakha atau Aya.
+5. Backend memvalidasi ketersediaan slot perangkat dan batas registrasi.
+6. Backend menerbitkan kredensial autentikasi perangkat.
+7. Perangkat dapat mengakses kedua role melalui sesi yang terpisah.
+8. Pergantian role mengaktifkan sesi role yang sesuai tanpa menghapus sesi role lainnya.
 
-Detail token perangkat dan mekanisme sesi masih perlu ditentukan.
+Detail token, rotasi refresh token, dan mekanisme sesi dijelaskan lebih lanjut pada dokumentasi teknis autentikasi.
 
 ## 5. Home
 
 Home menjadi halaman utama Ours dengan pendekatan visual personal dan hangat.
 
 Elemen yang direncanakan:
+
 - Sapaan atau informasi selamat datang.
 - Tanggal mulai hubungan.
 - Durasi hubungan yang dihitung secara dinamis.
@@ -107,6 +151,7 @@ Elemen yang direncanakan:
 - Akses ke Our Chats.
 - Akses ke Our Memories.
 - Akses ke Signals.
+- Ikon Notification Center dengan badge jumlah notifikasi belum dibaca.
 - Informasi aktivitas atau fitur lain yang nantinya relevan.
 
 Tanggal mulai hubungan yang digunakan: **15 Agustus 2025**.
@@ -134,25 +179,29 @@ Rencana alur impor:
 
 Setiap pesan disimpan sebagai record tersendiri, bukan satu file JSON besar yang menampung seluruh percakapan.
 
-Contoh atribut pesan (skema final belum ditentukan):
+Contoh atribut pesan:
 
 - `id`
 - `conversation_id`
 - `sender`
 - `message_type`
 - `content`
-- `sent_at`
+- `source_timestamp`
+- `message_timestamp`
 - `media_id`
 - `message_hash`
 - `created_at`
 
-Proses impor harus idempotent: mengimpor arsip yang sama kembali tidak boleh menghasilkan duplikasi pesan. Strategi fingerprint/hash masih perlu ditentukan.
+`source_timestamp` mempertahankan informasi waktu asli dari arsip sumber, sedangkan `message_timestamp` merupakan waktu yang digunakan oleh sistem setelah normalisasi.
+
+Proses impor harus idempotent: mengimpor arsip yang sama kembali tidak boleh menghasilkan duplikasi pesan.
 
 ### 6.2 Our Memories
 
 Our Memories digunakan untuk menyimpan momen yang dibuat secara manual oleh pengguna.
 
 Informasi yang dapat dimiliki sebuah momen:
+
 - Judul.
 - Foto.
 - Tanggal.
@@ -175,22 +224,123 @@ Metadata momen disimpan di PostgreSQL, sedangkan file media disimpan di MinIO.
 
 ### 6.3 Signals
 
-Signals merupakan fitur komunikasi sederhana berbasis sinyal atau notifikasi, bukan sistem chat.
+Signals merupakan fitur komunikasi sederhana berbasis sinyal, bukan sistem chat.
 
-Notifikasi dirancang menggunakan bahasa yang netral dan tidak menyebut identitas pengirim. Teks utama yang dipertimbangkan:
+Pengguna dapat mengirim sinyal kepada role lainnya menggunakan jenis sinyal yang telah disediakan aplikasi.
 
-> Ada sinyal baru.
+Jenis sinyal yang direncanakan:
 
-Alternatif:
-- Ada notifikasi terbaru.
-- Ada pembaruan terbaru.
-- Ada aktivitas terbaru.
+- `simple` — sinyal sederhana.
+- `preset` — sinyal berdasarkan pilihan yang telah disediakan.
+- `custom` — sinyal dengan konten khusus sesuai batasan yang ditentukan aplikasi.
 
-Ikon informasi dapat digunakan sebagai penanda visual. Bentuk dan perilaku akhir fitur masih dapat disesuaikan.
+#### Target perangkat
 
-### 6.4 Whereabouts
+Signals hanya dikirim ke **primary device** yang telah ditetapkan untuk role tujuan.
 
-Whereabouts memungkinkan pengguna memulai sesi pelacakan lokasi perangkat pasangan secara **on-demand**. Setelah sesi dimulai secara eksplisit, lokasi diperbarui berdasarkan perubahan jarak dan secara berkala setiap **3–5 detik** selama sesi aktif, dengan tetap mengikuti izin serta batasan background Android. Fitur tidak berjalan diam-diam dan berhenti ketika sesi dihentikan atau halaman pelacakan ditinggalkan.
+Pengiriman tidak dilakukan ke seluruh perangkat aktif yang memiliki `owner_role` sama. Perangkat yang sedang mengaktifkan role tertentu juga tidak otomatis menjadi target.
+
+Jika primary device untuk role tujuan tidak tersedia atau tidak aktif, sistem menolak pembuatan Signals dan tidak menyimpan record Signals baru.
+
+#### Masa berlaku dan status
+
+Setiap Signals memiliki masa berlaku **24 jam** sejak dibuat.
+
+Status utama Signals:
+
+- `active` — sinyal masih berlaku.
+- `seen` — sinyal sudah dilihat oleh role penerima.
+- `expired` — masa berlaku sinyal telah berakhir.
+
+Status `seen` berlaku pada tingkat role, bukan per perangkat. Artinya, ketika salah satu sesi yang sah untuk role penerima menandai sinyal sebagai sudah dilihat, status tersebut berlaku untuk role penerima secara keseluruhan.
+
+Signals yang telah kedaluwarsa tetap menjadi bagian dari riwayat. Pengguna tidak diberikan tindakan untuk menghapus atau mengarsipkannya secara manual.
+
+#### Pengiriman dan retry
+
+FCM digunakan sebagai kanal pemberitahuan bahwa terdapat sinyal baru. Data Signals tetap disimpan dan dikelola oleh backend.
+
+Sistem memiliki mekanisme retry untuk kegagalan pengiriman FCM yang bersifat sementara, dengan maksimal lima percobaan pengiriman secara keseluruhan. Percobaan dihentikan ketika sinyal kedaluwarsa atau ketika kegagalan bersifat permanen.
+
+Kegagalan pengiriman ke satu perangkat tidak boleh menghambat pemrosesan sinyal lain.
+
+#### Notifikasi Signals
+
+Ketika Signals berhasil dibuat, Notification Center role tujuan menerima notifikasi `signal_received`.
+
+Ketika Signals kedaluwarsa, Notification Center pengirim dan penerima masing-masing menerima notifikasi `signal_expired`.
+
+Contoh isi notifikasi ketika Sakha mengirim sinyal kepada Aya:
+
+- Pada Notification Center Sakha: “Sinyal yang kamu kirim kepada Aya telah kedaluwarsa.”
+- Pada Notification Center Aya: “Sinyal dari Sakha telah kedaluwarsa.”
+
+Identitas pengirim dan penerima ditentukan berdasarkan data role pada record Signals, bukan dengan menebak identitas dari teks notifikasi.
+
+Detail payload, status delivery, retry, dan mekanisme expiry dijelaskan pada `features/OURS-SIGNALS.md` serta dokumentasi teknis terkait.
+
+### 6.4 Notification Center
+
+Notification Center merupakan pusat notifikasi di dalam Ours yang dapat digunakan oleh Signals maupun fitur lain.
+
+Fitur lain di masa mendatang juga dapat membuat notifikasi melalui sistem yang sama, misalnya pengingat tanggal spesial, pembaruan sistem, dan aktivitas lain yang relevan.
+
+#### Tampilan dan interaksi
+
+Pada halaman Home tersedia ikon notifikasi dengan badge angka berbentuk rounded yang menunjukkan jumlah notifikasi belum dibaca.
+
+Perilaku visual yang direncanakan:
+
+- Ikon notifikasi memiliki animasi seperti bell yang berbunyi ketika terdapat notifikasi baru.
+- Ketika ikon ditekan, animasi shared-element digunakan untuk transisi menuju Notification Center.
+- Daftar notifikasi ditampilkan dengan animasi listing yang halus.
+- Badge menampilkan jumlah notifikasi belum dibaca.
+- Tampilan tetap nyaman digunakan ketika jumlah notifikasi bertambah.
+
+Animasi dan transisi merupakan tanggung jawab implementasi UI Android, sedangkan backend menyediakan data notifikasi dan status pembacaannya.
+
+#### Pengelompokan dan cakupan
+
+Notification Center memiliki cakupan berdasarkan role.
+
+Notifikasi untuk Sakha hanya ditampilkan pada Notification Center Sakha, sedangkan notifikasi untuk Aya ditampilkan pada Notification Center Aya.
+
+Status baca juga mengikuti role. Ketika salah satu sesi perangkat menandai notifikasi sebagai sudah dibaca, perubahan tersebut harus tercermin pada sesi lain yang menggunakan role yang sama.
+
+#### Riwayat dan penghapusan
+
+Notifikasi yang sudah dibaca tetap ditampilkan sebagai riwayat.
+
+Ketentuan penggunaan:
+
+- Pengguna tidak dapat menghapus notifikasi.
+- Pengguna tidak dapat mengarsipkan notifikasi secara manual.
+- Notifikasi yang sudah dibaca tetap tersimpan.
+- Notifikasi tidak dihapus hanya karena sudah dibaca.
+- Notification Center tidak menyediakan tindakan penghapusan massal.
+
+Notification Center menjadi sumber data utama notifikasi. Push notification hanya berfungsi sebagai kanal pemberitahuan agar pengguna mengetahui adanya aktivitas baru.
+
+#### Jenis notifikasi
+
+Jenis notifikasi awal yang direncanakan:
+
+| Type | Keterangan |
+|---|---|
+| `signal_received` | Terdapat Signals baru untuk role penerima. |
+| `signal_expired` | Signals telah kedaluwarsa. |
+| `special_date_reminder` | Pengingat tanggal spesial. |
+| `system_notice` | Informasi atau pemberitahuan sistem. |
+
+Jenis notifikasi dapat bertambah seiring pengembangan fitur Ours.
+
+Detail struktur data, endpoint, status baca, dan sinkronisasi lintas perangkat dijelaskan pada dokumentasi teknis API dan Data Model.
+
+### 6.5 Whereabouts
+
+Whereabouts memungkinkan pengguna memulai sesi pelacakan lokasi perangkat pasangan secara **on-demand**. Setelah sesi dimulai secara eksplisit, lokasi diperbarui berdasarkan perubahan jarak dan secara berkala setiap **3–5 detik** selama sesi aktif, dengan tetap mengikuti izin serta batasan background Android.
+
+Fitur tidak berjalan diam-diam dan berhenti ketika sesi dihentikan atau halaman pelacakan ditinggalkan.
 
 #### Alur permintaan lokasi
 
@@ -202,6 +352,14 @@ Whereabouts memungkinkan pengguna memulai sesi pelacakan lokasi perangkat pasang
 6. Sesi berhenti ketika Sakha menghentikan pelacakan atau meninggalkan halaman pelacakan.
 
 Expiry 5 menit berlaku untuk request awal yang belum mendapat respons, bukan durasi maksimum sesi yang sudah berjalan. Perangkat target dapat berada di background atau layar terkunci jika izin dan aturan Android memungkinkan. Perangkat mati, kehabisan baterai, force-stop, pembatasan produsen, atau jaringan terputus dapat menghentikan atau menunda pembaruan.
+
+#### Pemilihan perangkat target
+
+Jika terdapat lebih dari satu perangkat terdaftar dengan `owner_role` yang sama, pengguna dapat memilih perangkat yang akan menjadi target pelacakan.
+
+Whereabouts tidak otomatis mengirim permintaan lokasi ke semua perangkat dengan role yang sama.
+
+Pemilihan perangkat target pada Whereabouts berbeda dari mekanisme Signals yang secara khusus menggunakan primary device.
 
 #### Sumber lokasi
 
@@ -215,6 +373,7 @@ Aplikasi harus mengikuti izin dan kontrol privasi Android. Fitur ini tidak boleh
 Hasil pelacakan direncanakan dapat dibuka dalam tampilan peta interaktif. Peta akan memiliki pendekatan visual seperti aplikasi pencarian/peta modern, tetapi dengan desain antarmuka yang dibuat khusus agar sesuai dengan identitas Ours.
 
 Informasi yang dapat ditampilkan:
+
 - Penanda posisi perangkat.
 - Nama atau informasi lokasi jika tersedia.
 - Koordinat.
@@ -235,11 +394,12 @@ Hasil pelacakan baru tidak otomatis menjadi riwayat permanen. Hasil tersebut bar
 
 Atribut yang direncanakan meliputi waktu pelacakan, koordinat, informasi lokasi, akurasi, dan sumber lokasi. Skema final belum ditentukan.
 
-### 6.5 Music
+### 6.6 Music
 
 Music merupakan rencana pengembangan jangka panjang berupa fitur musik terintegrasi di dalam Ours.
 
 Arah fitur yang ingin dieksplorasi:
+
 - **Music Player:** memutar musik langsung dari aplikasi.
 - **Music Search:** mencari musik berdasarkan judul, artis, album, dan informasi terkait.
 - **Music Download:** mengunduh musik agar dapat disimpan dan diputar kembali.
@@ -252,11 +412,12 @@ Sumber katalog musik, mekanisme pencarian, format file, penyimpanan, sinkronisas
 
 Implementasi harus memperhatikan lisensi dan hak distribusi konten. Kemampuan mengunduh dan menyimpan musik hanya dapat diterapkan pada sumber atau konten yang memang mengizinkannya.
 
-### 6.6 Games
+### 6.7 Games
 
 Games merupakan rencana pengembangan jangka panjang berupa kumpulan permainan yang dapat dimainkan Sakha dan Aya di dalam Ours.
 
 Permainan yang ingin dieksplorasi antara lain:
+
 - UNO.
 - Ludo.
 - Ular Tangga.
@@ -267,6 +428,7 @@ Permainan yang ingin dieksplorasi antara lain:
 Fitur Games harus dirancang agar ringan dan tidak membebani perangkat.
 
 Prinsip yang direncanakan:
+
 - Mengutamakan SVG untuk aset vektor seperti ikon, kartu, bidak, dan ilustrasi sederhana.
 - Menggunakan WebP atau format raster terkompresi untuk gambar yang membutuhkan detail visual.
 - Mempertimbangkan rendering langsung melalui Jetpack Compose Canvas untuk elemen yang dapat digambar secara dinamis.
@@ -280,6 +442,7 @@ Format aset tidak harus terbatas pada SVG dan WebP. Pemilihan format dilakukan b
 #### Mekanisme permainan
 
 Aspek yang perlu dirancang:
+
 - Permainan multiplayer antara Sakha dan Aya.
 - Sinkronisasi status permainan secara realtime.
 - Sistem giliran pemain.
@@ -294,11 +457,14 @@ Teknologi multiplayer, aturan tiap permainan, dan detail implementasi belum dite
 WebSocket atau Socket.IO direncanakan untuk menangani status koneksi aplikasi ke server dan kebutuhan event realtime.
 
 HTTP API tetap digunakan untuk operasi umum, seperti:
+
 - Login dan validasi akses.
 - Pengambilan data Home.
 - Membaca arsip percakapan.
 - Mengelola kenangan.
 - Mengirim dan menerima permintaan lokasi.
+- Mengelola Signals.
+- Mengambil dan memperbarui status notifikasi.
 - Menyimpan hasil pelacakan.
 - Pengaturan aplikasi.
 
@@ -306,11 +472,37 @@ Koneksi WebSocket berbeda dari proses pelacakan lokasi. Status koneksi hanya men
 
 Android dapat membatasi aktivitas jaringan di latar belakang. Karena itu, koneksi realtime dapat terputus dan perlu memiliki mekanisme reconnect yang sesuai. Detail event, heartbeat, dan strategi reconnect belum ditentukan.
 
-## 8. Sistem Pembaruan Aplikasi
+## 8. Sistem Administrasi Server
+
+Ours direncanakan memiliki mekanisme administrasi server untuk mengelola kebutuhan operasional dan konfigurasi aplikasi.
+
+Pada tahap awal, pengelolaan dapat dilakukan langsung melalui server. Dalam pengembangan berikutnya, dapat dibuat website admin khusus yang hanya dapat diakses oleh administrator yang berwenang.
+
+Arah pengelolaan yang direncanakan meliputi:
+
+- Pengelolaan database.
+- Pengelolaan kredensial dan konfigurasi layanan.
+- Pemantauan status server dan layanan.
+- Pengelolaan perangkat terdaftar.
+- Penetapan dan penggantian primary device.
+- Pencabutan perangkat.
+- Pemantauan proses operasional backend.
+- Pengelolaan kebutuhan administrasi lain yang relevan.
+
+Website admin merupakan sarana administratif, bukan bagian dari aplikasi Android yang digunakan sehari-hari oleh Sakha dan Aya.
+
+Akses administrasi harus dibatasi dengan autentikasi dan otorisasi khusus. Kredensial rahasia tidak boleh ditampilkan atau disimpan secara sembarangan di antarmuka admin.
+
+Untuk operasional Linux, layanan aplikasi direncanakan berjalan menggunakan user sistem non-root bernama `ours`. Aktivitas administratif yang memerlukan hak istimewa harus menggunakan mekanisme privilege yang dibatasi sesuai kebutuhan.
+
+Website admin, struktur hak akses, dan detail implementasinya belum dianggap tersedia sampai benar-benar dikembangkan.
+
+## 9. Sistem Pembaruan Aplikasi
 
 Ours direncanakan didistribusikan sebagai APK privat dengan mekanisme pemeriksaan pembaruan sendiri.
 
 Gambaran alur:
+
 1. Aplikasi memeriksa informasi versi terbaru ketika dibuka.
 2. Jika tersedia versi lebih baru, aplikasi menampilkan informasi pembaruan.
 3. Pengguna dapat menekan tombol “Perbarui”.
@@ -324,11 +516,12 @@ Semua versi aplikasi harus menggunakan signing key yang sama agar pembaruan dapa
 
 Host pembaruan, format manifest, skema versioning, dan detail implementasi belum ditentukan.
 
-## 9. Personalisasi dan Design Direction
+## 10. Personalisasi dan Design Direction
 
 Arah visual Ours adalah hangat, personal, sederhana, dan ringan.
 
 Prinsip visual:
+
 - Warm ivory dan soft cream sebagai dasar warna.
 - Teks dengan warna gelap yang nyaman dibaca.
 - Permukaan dan sudut komponen yang membulat secara wajar.
@@ -339,6 +532,7 @@ Prinsip visual:
 Pengguna direncanakan dapat memilih warna aksen masing-masing.
 
 Pilihan preset yang dipertimbangkan:
+
 - Warm Ivory.
 - Soft Cream.
 - Navy Pastel.
@@ -351,29 +545,35 @@ Pilihan Custom dapat menggunakan HEX atau color picker. Penyimpanan preferensi p
 
 Logo Ours direncanakan tersedia sebagai aset SVG/vector yang dibundel di APK sehingga tetap dapat digunakan secara offline. Sistem ikon dan logo final belum ditentukan.
 
-## 10. Arsitektur Penyimpanan dan Keamanan
+## 11. Arsitektur Penyimpanan dan Keamanan
 
-### 10.1 Penyimpanan
+### 11.1 Penyimpanan
 
 - PostgreSQL digunakan untuk data terstruktur, metadata, relasi, dan informasi operasional.
 - MinIO digunakan untuk penyimpanan objek seperti foto, media percakapan, dan file lain.
 - Referensi objek dan metadata media disimpan di PostgreSQL.
 
-### 10.2 Keamanan
+Data operasional seperti perangkat, sesi, Signals, notifikasi, dan riwayat aktivitas perlu disimpan dengan relasi yang jelas agar dapat dikelola dan diaudit.
+
+### 11.2 Keamanan
 
 Prinsip keamanan yang direncanakan:
+
 - Seluruh komunikasi backend menggunakan HTTPS.
 - Backend melakukan autentikasi dan otorisasi pada setiap endpoint sesuai kebutuhan.
-- Akses data dibatasi berdasarkan identitas, peran, perangkat, dan kepemilikan resource.
+- Akses data dibatasi berdasarkan identitas, role, perangkat, dan kepemilikan resource.
 - Token autentikasi perangkat dipisahkan dari identitas Google.
+- Sesi Sakha dan Aya dipisahkan meskipun menggunakan akun Google yang sama.
+- Pencabutan perangkat harus berlaku di sisi server.
 - Media privat tidak dibuka melalui URL publik tanpa kontrol akses.
 - Akses media dapat menggunakan mekanisme akses terkontrol atau signed URL yang sesuai.
 - Arsip percakapan, foto, dan data lokasi diperlakukan sebagai data privat.
 - Akses lokasi mengikuti izin dan kontrol privasi Android.
+- Akses administrasi server dibatasi untuk pihak yang berwenang.
 
-Detail implementasi token, manajemen sesi, enkripsi data, kebijakan retensi, dan mekanisme akses media masih perlu dirancang lebih lanjut.
+Detail implementasi token, manajemen sesi, enkripsi data, kebijakan retensi, dan mekanisme akses media dijelaskan lebih lanjut pada dokumentasi teknis.
 
-## 11. Ruang Lingkup Ours v0.1
+## 12. Ruang Lingkup Ours v0.1
 
 Versi awal Ours dibatasi pada fondasi aplikasi dan autentikasi. Fitur lanjutan tidak menjadi persyaratan rilis v0.1.
 
@@ -382,13 +582,15 @@ Ruang lingkup v0.1:
 1. Google Login.
 2. Validasi Google Account melalui allowlist.
 3. Registrasi perangkat.
-4. Pemilihan peran Sakha atau Aya.
-5. Home dummy dengan sapaan sederhana “Selamat Datang”.
-6. Pemeriksaan pembaruan aplikasi.
+4. Penetapan `owner_role` perangkat.
+5. Dukungan sesi terpisah untuk role Sakha dan Aya.
+6. Validasi batas perangkat.
+7. Home dummy dengan sapaan sederhana “Selamat Datang”.
+8. Pemeriksaan pembaruan aplikasi.
 
-Fitur Our Chats, Our Memories, Signals, Whereabouts, Music, Games, personalisasi tema, dan status realtime dikembangkan pada tahap berikutnya setelah fondasi aplikasi siap.
+Fitur Our Chats, Our Memories, Signals, Notification Center, Whereabouts, Music, Games, personalisasi tema, dan status realtime dikembangkan pada tahap berikutnya setelah fondasi aplikasi siap.
 
-## 12. Arah Pengembangan
+## 13. Arah Pengembangan
 
 Ours tidak dibatasi pada fitur yang tercantum dalam ruang lingkup awal. Pengembangan dapat bertambah mengikuti kebutuhan Sakha dan Aya, hasil evaluasi, serta kemungkinan teknis.
 
@@ -406,17 +608,18 @@ Untuk menjaga kejelasan dokumentasi, setiap fitur atau gagasan dapat diberi stat
 
 Status fitur perlu diperbarui seiring perubahan keputusan proyek. Keberadaan fitur dalam dokumen overview tidak otomatis berarti fitur tersebut sudah tersedia atau termasuk dalam versi v0.1.
 
-## 13. Dokumentasi Teknis
+## 14. Dokumentasi Teknis
 
 Dokumen ini menjadi gambaran umum proyek. Pembahasan teknis yang lebih rinci dapat dipisahkan ke dokumen berikut ketika kebutuhan dan desainnya sudah cukup matang:
 
 - `architecture/OURS-ARCHITECTURE.md` — arsitektur aplikasi dan backend.
 - `features/OURS-CHATS.md` — format arsip, parser, normalisasi, dan proses impor.
 - `features/OURS-MEMORIES.md` — pengelolaan momen dan media.
-- `features/OURS-SIGNALS.md` — mekanisme sinyal dan notifikasi.
+- `features/OURS-SIGNALS.md` — mekanisme sinyal dan notifikasi Signals.
 - `features/OURS-WHEREABOUTS.md` — permintaan lokasi, peta, dan riwayat.
 - `features/OURS-MUSIC.md` — pemutar musik, katalog, metadata, download, dan playlist.
 - `features/OURS-GAMES.md` — permainan, aset, rendering, dan multiplayer.
+- `features/OURS-UI-UX.md` — rancangan antarmuka, interaksi, animasi, dan design direction.
 - `technical/OURS-DATA-MODEL.md` — rancangan struktur data.
 - `technical/OURS-API.md` — rancangan endpoint API.
 - `technical/OURS-SECURITY.md` — autentikasi, otorisasi, sesi, dan perlindungan data.
