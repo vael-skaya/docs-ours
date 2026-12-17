@@ -6,6 +6,8 @@
 > **Object storage:** MinIO  
 > **Dokumen ini:** Acuan struktur entitas, relasi, dan aturan integritas data. Belum merupakan migration SQL final.
 
+---
+
 ## 1. Tujuan
 
 Dokumen ini menjadi acuan perancangan penyimpanan data Ours. Fokusnya adalah memisahkan identitas akun, perangkat, sesi role, data fitur, notifikasi, dan media agar aturan keamanan serta perilaku aplikasi dapat diterapkan secara konsisten.
@@ -13,24 +15,25 @@ Dokumen ini menjadi acuan perancangan penyimpanan data Ours. Fokusnya adalah mem
 Rancangan mengikuti keputusan produk berikut:
 
 - Ours menggunakan satu Google Account bersama yang diverifikasi melalui backend dan allowlist.
-- Pengguna dapat memilih role aktif Sakha atau Aya. Role aktif bukan bukti identitas fisik orang yang sedang memegang perangkat.
+- Terdapat dua role utama: `sakha` dan `aya`.
+- Role aktif bukan bukti identitas fisik orang yang sedang memegang perangkat.
 - Maksimal empat perangkat unik aktif secara keseluruhan.
 - Maksimal dua perangkat aktif untuk masing-masing `owner_role`.
 - Setiap perangkat terdaftar dapat mengakses kedua role.
-- Setiap perangkat memiliki satu pemilik utama tetap (`sakha` atau `aya`).
-- `owner_role` menentukan target perangkat untuk Whereabouts dan routing Signals, bukan role yang sedang aktif.
-- Setiap role hanya memiliki satu perangkat utama (`is_primary`) yang ditetapkan melalui administrasi server.
+- Setiap perangkat memiliki satu `owner_role` tetap.
+- `owner_role` menentukan kepemilikan perangkat, bukan role yang sedang aktif.
+- Setiap role memiliki satu primary device aktif yang ditetapkan melalui administrasi server.
 - Setiap perangkat dapat memiliki sesi Sakha dan Aya secara independen.
-- Pergantian role mengaktifkan sesi role tujuan tanpa menghapus atau menonaktifkan sesi role lainnya.
-- Sesi dipertahankan secara otomatis selama masih valid menurut kebijakan backend.
-- Revoke merupakan pencabutan administratif dari server. Revoke menonaktifkan seluruh sesi kedua role pada perangkat dan membebaskan slot kuota, sementara record perangkat dipertahankan untuk audit.
+- Pergantian role tidak menghapus atau menonaktifkan sesi role lainnya.
+- Revoke merupakan pencabutan administratif dari server.
 - Notification Center merupakan sistem notifikasi terpusat untuk seluruh fitur Ours.
 - PostgreSQL menjadi sumber kebenaran notifikasi. FCM hanya menjadi kanal pemberitahuan.
 - Notifikasi tidak dapat dihapus oleh pengguna dan tidak memiliki penghapusan otomatis berdasarkan umur.
+- Signals hanya dikirim ke primary device role tujuan.
+- Signals memiliki masa berlaku 24 jam.
 - Our Chats merupakan arsip hasil impor, bukan sistem chat realtime.
-- Pengguna wajib memberikan username WhatsApp milik Sakha dan Aya sebelum mengirim proses import.
 - Setiap pesan hasil parsing disimpan sebagai satu record tersendiri.
-- Whereabouts bersifat on-demand. Riwayat lokasi permanen hanya dibuat melalui tindakan eksplisit **“Simpan lokasi”** dan hanya dapat dilihat oleh role yang menyimpannya.
+- Whereabouts bersifat on-demand. Riwayat lokasi permanen hanya dibuat melalui tindakan eksplisit **“Simpan pelacakan”** dan hanya dapat dilihat oleh role yang menyimpannya.
 
 ## 2. Prinsip Pemodelan
 
@@ -45,11 +48,13 @@ Rancangan mengikuti keputusan produk berikut:
 9. Backend merupakan sumber kebenaran untuk otorisasi dan data bersama. Cache Android bukan sumber kebenaran.
 10. Simpan token dalam bentuk hash apabila token perlu disimpan di database.
 11. Data yang berasal dari klien harus divalidasi ulang oleh backend.
-12. Data import harus memiliki identitas sumber dan mekanisme deduplikasi agar proses pengulangan tidak menghasilkan pesan ganda.
+12. Data import harus memiliki identitas sumber dan mekanisme deduplikasi.
 13. Data lokasi presisi, isi chat, token, dan informasi autentikasi diperlakukan sebagai data privat.
 14. Notifikasi harus disimpan terpisah dari resource yang menjadi sumber event.
-15. Pembuatan notifikasi dan pemrosesan event harus mendukung idempotency agar proses berulang tidak menghasilkan data duplikat.
+15. Pembuatan notifikasi dan pemrosesan event harus mendukung idempotency.
 16. Pekerjaan background seperti expiry dan retry harus dapat dilanjutkan setelah worker mengalami restart atau kegagalan.
+17. Status bisnis suatu fitur harus dipisahkan dari status pengiriman push notification.
+18. Operasi yang memengaruhi batas perangkat atau primary device harus dijalankan secara atomik.
 
 ## 3. Identitas dan Akses
 
@@ -113,8 +118,8 @@ Aturan:
 - Perubahan `owner_role`, jika diperlukan, dilakukan melalui administrasi server.
 - `is_primary = true` menandakan perangkat utama untuk `owner_role` terkait.
 - Setiap `owner_role` hanya boleh memiliki satu perangkat utama aktif.
-- Perangkat tambahan dapat tetap mengakses kedua role, tetapi tidak menjadi target push Signals.
-- Penetapan atau pergantian perangkat utama dilakukan melalui administrasi server atau website administratif Ours.
+- Perangkat secondary dapat tetap mengakses kedua role, tetapi tidak menjadi target Signals.
+- Penetapan atau pergantian primary device dilakukan melalui administrasi server atau website administratif Ours.
 - Perangkat revoked tidak dapat menjadi perangkat utama.
 - Metadata produsen dan model perangkat digunakan untuk identifikasi manusia, bukan sebagai identifier keamanan utama.
 - `installation_id` merupakan identifier instalasi, bukan bukti autentikasi yang berdiri sendiri.
@@ -123,22 +128,22 @@ Aturan:
 - Record perangkat tetap disimpan sebagai audit trail.
 - Revoke menonaktifkan kedua sesi role, menolak refresh token, dan membuat backend menolak access token berikutnya meskipun JWT belum mencapai `exp`.
 
-**Primary device dan routing**
+**Primary device dan routing Signals**
 
 Penetapan perangkat utama merupakan konfigurasi server, bukan preferensi yang dapat dipilih secara bebas dari aplikasi Android.
 
 Untuk Signals:
 
-- Backend mencari perangkat dengan `owner_role` yang sama dengan `target_role`.
-- Perangkat harus berstatus `active`.
-- Perangkat harus memiliki `is_primary = true`.
-- Hanya satu perangkat utama yang menjadi target delivery Signals.
-- Jika perangkat utama tidak tersedia, pembuatan Signals ditolak dan record Signals tidak dibuat.
-- Perangkat secondary tidak menjadi fallback otomatis.
+1. Backend membaca `target_role`.
+2. Backend mencari perangkat dengan `owner_role` yang sama.
+3. Perangkat harus berstatus `active` dan `is_primary = true`.
+4. Hanya perangkat tersebut yang menjadi target delivery Signals.
+5. Jika primary device tidak tersedia, pembuatan Signals ditolak dan record Signals tidak dibuat.
+6. Perangkat secondary tidak menjadi fallback otomatis.
 
-Perubahan perangkat utama tidak mengubah target delivery Signals yang sudah dibuat sebelumnya.
+Perubahan primary device tidak mengubah target delivery Signals yang sudah dibuat sebelumnya.
 
-Mekanisme penggantian perangkat utama ketika perangkat sebelumnya dicabut atau tidak lagi aktif mengikuti tindakan administratif. Tidak ada penetapan primary otomatis pada tahap rancangan ini.
+Mekanisme penggantian primary device ketika perangkat sebelumnya dicabut atau tidak lagi aktif mengikuti tindakan administratif. Tidak ada penetapan primary otomatis pada rancangan ini.
 
 ### 3.3 `device_role_labels`
 
@@ -325,7 +330,7 @@ Aturan:
 - Pengguna tidak dapat menghapus seluruh notifikasi.
 - Tidak tersedia fitur archive manual.
 - Tidak ada penghapusan otomatis berdasarkan umur notifikasi.
-- Notifikasi tetap tersimpan sebagai riwayat selama data Ours dipertahankan.
+- Notifikasi tetap tersimpan sebagai riwayat.
 - Pembersihan atau penghapusan permanen, apabila suatu saat diperlukan, merupakan tindakan administratif dan bukan fitur pengguna.
 
 Notifikasi yang sudah dibaca maupun yang berkaitan dengan resource kedaluwarsa tetap disimpan.
@@ -440,7 +445,13 @@ Aturan:
 - Kebijakan retry dapat ditentukan berdasarkan jenis event atau fitur.
 - Delivery yang sudah selesai atau gagal permanen tidak boleh diproses ulang tanpa tindakan yang memang diizinkan.
 
-Untuk Signals, batas retry awal adalah lima percobaan keseluruhan: segera, 30 detik, 2 menit, 5 menit, dan 10 menit setelah kegagalan sebelumnya. Retry hanya untuk error sementara dan dihentikan setelah Signals kedaluwarsa.
+**Pemisahan dengan Signals:**
+
+- `notification_deliveries` merupakan catatan pengiriman push generik untuk notifikasi.
+- `signal_deliveries` merupakan catatan delivery khusus resource Signals dan menjadi acuan retry Signals.
+- Untuk push `signal_received`, sistem tidak boleh mengirim dua push identik melalui kedua mekanisme delivery.
+- Implementasi harus menetapkan satu jalur pengiriman FCM yang menjadi eksekutor untuk event tersebut, sedangkan record lainnya berfungsi sebagai referensi/status bisnis jika diperlukan.
+- Jadwal retry khusus Signals mengikuti kebijakan pada bagian Signals, bukan kebijakan retry generik.
 
 ### 4.7 Worker dan Penjadwalan
 
@@ -453,7 +464,7 @@ Pekerjaan background meliputi:
 - Expiry Signals.
 - Pengingat terjadwal dari fitur lain.
 
-Rekomendasi implementasi:
+Rekomendasi:
 
 - Worker berjalan terpisah dari proses HTTP API.
 - Pekerjaan harus memiliki status dan waktu eksekusi yang dapat dilacak.
@@ -462,6 +473,7 @@ Rekomendasi implementasi:
 - Gunakan idempotency key atau unique constraint untuk mencegah pekerjaan menghasilkan data duplikat.
 - Pekerjaan yang gagal sementara dapat dijadwalkan kembali.
 - Pekerjaan yang sudah tidak relevan atau sudah melewati expiry harus dihentikan.
+- Kegagalan worker tidak boleh menghilangkan record notifikasi atau Signals yang sudah dibuat.
 
 Redis tidak diperlukan hanya untuk kebutuhan awal ini. Kebutuhan message broker tambahan dapat dievaluasi ketika volume pekerjaan meningkat.
 
@@ -579,7 +591,8 @@ Kolom konseptual:
 | `source_message_index` | Posisi pesan dalam sumber |
 | `message_type` | Jenis pesan |
 | `content_text` | Isi pesan teks, nullable |
-| `sent_at` | Waktu pesan dari sumber |
+| `source_timestamp` | Timestamp asli dari sumber sebelum normalisasi |
+| `message_timestamp` | Timestamp yang telah dinormalisasi untuk penggunaan internal |
 | `dedupe_fingerprint` | Fingerprint deterministik pesan |
 | `source_occurrence` | Pembeda pesan identik dalam konteks sumber |
 | `is_starred` | Status pesan dibintangi; default `false` |
@@ -597,6 +610,9 @@ Aturan:
 - `content_text` boleh null untuk pesan yang tidak memiliki isi teks.
 - `is_starred` disiapkan sejak awal agar fitur starred messages dapat ditambahkan tanpa mengubah konsep penyimpanan dasar.
 - Pesan yang sama dari import ulang tidak boleh membuat record baru apabila identitas sumbernya dapat dikenali sebagai duplikat.
+- `source_timestamp` harus mempertahankan informasi waktu sumber sebelum proses normalisasi.
+- `message_timestamp` digunakan untuk pengurutan dan tampilan setelah normalisasi.
+- Timestamp harus mempertimbangkan timezone sumber.
 
 ### 6.3 Parsing dan Import
 
@@ -608,12 +624,12 @@ Ketentuan parsing:
 - Awalan timestamp dan nama pengirim digunakan untuk mengenali awal pesan baru.
 - Nama pengirim diambil dari bagian antara timestamp dan pemisah `:`.
 - Baris lanjutan yang tidak memiliki awalan pesan baru menjadi bagian dari isi pesan sebelumnya.
-- Pencocokan nama pengirim harus menggunakan pemetaan yang diberikan pengguna, bukan berdasarkan isi pesan atau perkiraan backend.
+- Pencocokan nama pengirim menggunakan pemetaan yang diberikan pengguna.
+- Nama pengirim dinormalisasi dengan trim dan Unicode NFC sebelum pencocokan exact match.
+- Tidak menggunakan substring matching atau fuzzy matching.
+- Nama pengirim tidak boleh ditebak berdasarkan isi pesan.
 - Pesan sistem WhatsApp dikenali secara terpisah.
 - Pesan dengan nama pengirim yang tidak dikenal harus ditandai sebagai masalah parsing atau validasi.
-- Timestamp dinormalisasi dan disimpan sebagai waktu yang konsisten.
-- Zona waktu sumber harus diperhitungkan ketika parsing.
-- Format tanggal dan waktu harus diuji terhadap ekspor WhatsApp yang sebenarnya.
 - Kesalahan parsing dicatat pada tingkat item agar pesan lain tetap dapat diproses.
 
 Sumber arsip awal yang disiapkan untuk pengujian lokal:
@@ -747,16 +763,25 @@ Aturan:
 - Signals ditujukan kepada satu role.
 - `created_by_role` dan `target_role` harus berbeda.
 - Routing perangkat menggunakan `owner_role` dan `is_primary`, bukan role aktif.
-- Hanya perangkat utama aktif milik `target_role` yang menjadi target push Signals.
-- Perangkat secondary tidak menjadi target push Signals.
-- Jika role tujuan tidak memiliki perangkat utama aktif, backend menolak pembuatan Signals dan tidak membuat record.
+- Hanya perangkat utama aktif milik `target_role` yang menjadi target Signals.
+- Perangkat secondary tidak menjadi target Signals.
+- Jika role tujuan tidak memiliki primary device aktif, backend menolak pembuatan Signals dan tidak membuat record.
 - Satu Signals memiliki masa aktif 24 jam sejak `created_at`.
 - `expires_at` dihitung sebagai `created_at + 24 hours`.
 - Status `seen` hanya dapat ditetapkan oleh role penerima.
+- Status `seen` berlaku pada tingkat role, bukan per perangkat.
 - Status `expired` tidak dapat berubah kembali menjadi `active` atau `seen`.
 - Record Signals tetap disimpan setelah kedaluwarsa.
 - Payload harus divalidasi berdasarkan jenis Signals.
 - Struktur payload tidak boleh sepenuhnya dipercayakan kepada klien.
+
+Jenis Signals:
+
+- `simple`
+- `preset`
+- `custom`
+
+Setiap jenis memiliki aturan validasi payload tersendiri. Detail struktur payload ditetapkan dalam kontrak API dan dokumen fitur Signals.
 
 ### 8.2 `signal_deliveries`
 
@@ -804,6 +829,8 @@ Jadwal retry awal:
 | 4 | 5 menit setelah kegagalan sebelumnya |
 | 5 | 10 menit setelah kegagalan sebelumnya |
 
+Jadwal dihitung relatif terhadap kegagalan percobaan sebelumnya. Retry hanya berlaku untuk error sementara dan tidak boleh melewati waktu expiry Signals.
+
 ### 8.3 Hubungan Signals dan Notification Center
 
 Signals menggunakan tabel `notifications` yang sama dengan fitur lainnya.
@@ -815,6 +842,7 @@ Ketika Signals dibuat:
 - Backend menjadwalkan push notification.
 - Push notification menggunakan body netral: **“Ada sinyal baru.”**
 - Payload FCM membawa metadata generik seperti `notification_id`, `resource_type`, dan `resource_id`.
+- Pengiriman push hanya diarahkan ke primary device role tujuan.
 
 Ketika Signals kedaluwarsa:
 
@@ -822,7 +850,13 @@ Ketika Signals kedaluwarsa:
 - Backend membuat notifikasi `signal_expired` untuk `created_by_role`.
 - Backend membuat notifikasi `signal_expired` untuk `target_role`.
 - Kedua notifikasi memiliki isi sesuai perspektif masing-masing role.
+- Identitas pengirim dan penerima ditentukan dari data role pada record Signals.
 - Kombinasi resource, jenis notifikasi, dan penerima harus mencegah duplikasi.
+
+Contoh ketika Sakha mengirim sinyal kepada Aya:
+
+- Notification Center Sakha: “Sinyal yang kamu kirim kepada Aya telah kedaluwarsa.”
+- Notification Center Aya: “Sinyal dari Sakha telah kedaluwarsa.”
 
 Pembuatan notifikasi expiry dan perubahan status Signals harus dilakukan secara konsisten. Worker yang menjalankan proses berulang tidak boleh membuat notifikasi ganda.
 
@@ -840,6 +874,8 @@ Rekomendasi:
 - Transaksi database digunakan untuk perubahan yang membutuhkan konsistensi.
 - Idempotency key dan unique constraint mencegah pembuatan data duplikat.
 - Setiap operasi baca atau perubahan status Signals tetap memeriksa `expires_at`, sehingga kebenaran expiry tidak hanya bergantung pada worker.
+- Retry harus memeriksa expiry sebelum setiap percobaan.
+- Worker tidak boleh mengubah target delivery yang telah ditetapkan ketika Signals dibuat.
 
 Detail implementasi worker dapat berkembang tanpa mengubah aturan bisnis Signals.
 
@@ -881,6 +917,8 @@ Aturan:
 - Active role perangkat target tidak mengubah `owner_role`.
 - Masa berlaku awal permintaan adalah lima menit.
 - Expiry permintaan awal bukan batas durasi sesi tracking yang sudah berhasil dimulai.
+- Whereabouts memilih satu perangkat target dan tidak mengirim permintaan ke seluruh perangkat dengan role yang sama.
+- Pemilihan perangkat Whereabouts berbeda dari routing Signals yang menggunakan primary device.
 
 ### 9.2 `tracking_sessions`
 
@@ -953,7 +991,7 @@ Aturan:
 
 ### 9.4 `saved_location_history`
 
-Menyimpan snapshot lokasi yang secara eksplisit dipilih pengguna melalui tindakan **“Simpan lokasi”**.
+Menyimpan snapshot lokasi yang secara eksplisit dipilih pengguna melalui tindakan **“Simpan pelacakan”**.
 
 Kolom konseptual:
 
@@ -975,7 +1013,7 @@ Kolom konseptual:
 
 Aturan:
 
-- Riwayat hanya dibuat melalui tindakan eksplisit **“Simpan lokasi”**.
+- Riwayat hanya dibuat melalui tindakan eksplisit **“Simpan pelacakan”**.
 - Update lokasi biasa tidak otomatis masuk ke riwayat permanen.
 - Sakha dapat menyimpan lokasi hasil pelacakan Aya dan hanya Sakha yang dapat melihat riwayat yang disimpannya. Aya berlaku sebaliknya.
 - Backend memeriksa `saved_by_role` pada setiap operasi baca, ubah visibilitas, dan pulihkan.
@@ -1039,7 +1077,7 @@ erDiagram
   DEVICES ||--o{ NOTIFICATION_DELIVERIES : receives
   FCM_DEVICE_TOKENS ||--o{ NOTIFICATION_DELIVERIES : uses
 
-  SIGNALS ||--o{ SIGNAL_DELIVERIES : routes
+  SIGNALS ||--o| SIGNAL_DELIVERIES : routes
   DEVICES ||--o{ SIGNAL_DELIVERIES : receives
   FCM_DEVICE_TOKENS ||--o{ SIGNAL_DELIVERIES : uses
 
@@ -1088,6 +1126,8 @@ WHERE is_primary = TRUE AND status = 'active';
 
 Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `owner_role` harus dilakukan dalam transaksi dengan locking yang tepat. Check constraint biasa tidak cukup untuk menjamin batas agregat lintas record.
 
+Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian harus memastikan tidak ada dua primary aktif untuk role yang sama pada saat transaksi selesai.
+
 ### Sessions dan FCM
 
 - Partial unique index untuk satu sesi aktif per `device_id + role`.
@@ -1111,7 +1151,7 @@ Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `
 
 - Index import berdasarkan `created_by_device_id + created_at`.
 - Index batch berdasarkan `import_id + batch_number` jika tabel batch digunakan.
-- Index pesan berdasarkan `(conversation_id, sent_at, id)`.
+- Index pesan berdasarkan `(conversation_id, message_timestamp, id)`.
 - Index pesan berdasarkan `import_id`.
 - Unique fingerprint pesan dengan cakupan conversation dan identitas sumber yang telah ditetapkan.
 - Index attachment berdasarkan `message_id`.
@@ -1131,7 +1171,7 @@ Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `
 
 - Index Signals berdasarkan `target_role + created_at`.
 - Index Signals berdasarkan `status + expires_at` untuk proses expiry.
-- Unique constraint pada `signal_deliveries.signal_id + device_id`.
+- Unique constraint pada `signal_deliveries.signal_id` untuk memastikan satu delivery per Signal.
 - Index delivery berdasarkan `device_id + delivery_status`.
 - Index delivery berdasarkan `delivery_status + next_attempt_at`.
 - Check constraint untuk role pengirim dan role tujuan.
@@ -1177,7 +1217,7 @@ Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `
 - Setiap perangkat memiliki satu `owner_role` tetap.
 - Batas perangkat adalah empat perangkat unik aktif secara keseluruhan dan maksimal dua perangkat untuk setiap `owner_role`.
 - Setiap role memiliki satu primary device yang ditetapkan melalui administrasi server.
-- Perangkat secondary tidak menjadi target push Signals.
+- Perangkat secondary tidak menjadi target Signals.
 - Revoke administratif membebaskan slot kuota, menonaktifkan kedua sesi role, menolak token, dan mempertahankan record audit.
 - Sesi Sakha dan Aya disimpan secara independen per perangkat.
 - Pergantian role tidak menghapus sesi role lainnya.
@@ -1211,6 +1251,7 @@ Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `
 - Signals hanya dikirim ke primary device aktif milik `target_role`.
 - Jika tidak ada primary device aktif, pembuatan Signals ditolak tanpa membuat record.
 - Signals memiliki masa aktif 24 jam.
+- Jenis Signals adalah `simple`, `preset`, dan `custom`.
 - Status Signals adalah `active`, `seen`, dan `expired`.
 - Status `seen` merupakan status role-level, bukan status per perangkat.
 - Status `expired` tidak dapat diubah kembali menjadi `active` atau `seen`.
@@ -1231,13 +1272,15 @@ Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `
 - Import diproses secara asynchronous.
 - Fingerprint awal menggunakan SHA-256 atas representasi pesan kanonis.
 - Setiap pesan memiliki `is_starred` sejak awal.
+- Timestamp asli dan timestamp hasil normalisasi disimpan terpisah.
+- Pencocokan nama pengirim menggunakan exact match setelah trim dan Unicode NFC.
 
 **Whereabouts**
 
 - Whereabouts menargetkan satu perangkat berdasarkan `owner_role`.
 - Jika terdapat beberapa perangkat aktif pada role tujuan, peminta memilih perangkat.
 - Update lokasi terbaru dipisahkan dari riwayat permanen.
-- Riwayat hanya dibuat melalui tindakan **“Simpan lokasi”**.
+- Riwayat hanya dibuat melalui tindakan **“Simpan pelacakan”**.
 - Riwayat lokasi hanya dapat dilihat oleh role yang menyimpannya.
 - Riwayat menggunakan soft hide dan restore.
 
@@ -1262,6 +1305,7 @@ Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `
 13. Mekanisme penggantian primary device ketika perangkat utama dicabut atau tidak aktif perlu ditetapkan.
 14. Detail mekanisme transactional outbox atau penjadwalan pekerjaan background perlu dipastikan saat implementasi worker.
 15. Kebijakan target perangkat dan retry push notification untuk masing-masing fitur perlu ditentukan ketika fitur tersebut dikembangkan.
+16. Jalur pengiriman FCM untuk notifikasi `signal_received` perlu ditetapkan agar `notification_deliveries` dan `signal_deliveries` tidak mengirim push yang sama dua kali.
 
 ## 15. Dokumen Terkait
 
