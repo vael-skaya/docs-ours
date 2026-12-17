@@ -114,19 +114,15 @@ verifikasi identitas biologis atau autentikasi personal yang kuat.
 
 ### 5.1 Batas perangkat
 
--   Maksimal **4 perangkat unik** terdaftar secara keseluruhan.
--   Setiap perangkat yang terdaftar otomatis dapat menggunakan role
-    `sakha` dan `aya`.
--   Tidak ada kuota terpisah maksimal dua perangkat per role.
--   Tidak menggunakan pairing code pada rancangan saat ini.
--   Setiap perangkat memiliki satu pemilik utama tetap (`sakha` atau
-    `aya`), ditetapkan saat registrasi atau melalui administrasi server.
-    Perangkat tetap dapat mengakses kedua role.
--   Pemilik utama, bukan role aktif, digunakan untuk menentukan target
-    perangkat pada Whereabouts dan routing Signals.
--   Revoke administratif dari server mengakhiri seluruh sesi role pada
-    perangkat, langsung membebaskan slot kuota, dan mempertahankan
-    record perangkat untuk audit.
+- Maksimal **4 perangkat unik** terdaftar secara keseluruhan.
+- Maksimal **2 perangkat unik untuk setiap `owner_role`**, yaitu `sakha` dan `aya`.
+- Setiap perangkat yang terdaftar otomatis dapat menggunakan role `sakha` dan `aya`.
+- Tidak menggunakan pairing code pada rancangan saat ini.
+- Setiap perangkat memiliki satu pemilik utama tetap (`sakha` atau `aya`), ditetapkan saat registrasi atau melalui administrasi server. Perangkat tetap dapat mengakses kedua role.
+- Pemilik utama, bukan role aktif, digunakan untuk menentukan target perangkat pada Whereabouts dan routing Signals.
+- Revoke administratif dari server mengakhiri seluruh sesi role pada perangkat, langsung membebaskan slot kuota, dan mempertahankan record perangkat untuk audit.
+
+Kuota dihitung berdasarkan perangkat unik, bukan jumlah sesi. Satu perangkat dengan dua sesi role tetap dihitung sebagai satu perangkat.
 
 Kuota dihitung berdasarkan perangkat unik, bukan jumlah sesi. Satu
 perangkat dengan dua sesi role tetap dihitung sebagai satu perangkat.
