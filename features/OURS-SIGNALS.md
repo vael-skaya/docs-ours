@@ -33,7 +33,7 @@ Routing Signals menggunakan `owner_role` dan perangkat utama (`is_primary`), buk
 
 ### 2.1 Perangkat Utama
 
-Setiap role memiliki satu perangkat utama yang ditetapkan melalui pengelolaan perangkat di sisi server.
+Setiap role memiliki satu perangkat utama yang ditetapkan melalui pengelolaan perangkat di sisi server atau website administratif Ours.
 
 Ketentuan:
 
@@ -83,8 +83,10 @@ Status perangkat aktif berarti perangkat masih terdaftar aktif di server. Status
 6. Backend membuat record Signals dengan masa aktif 24 jam.
 7. Backend membuat satu record delivery untuk perangkat utama tujuan.
 8. Backend membuat notifikasi `signal_received` pada Notification Center role penerima.
-9. Backend mencoba mengirim push notification melalui FCM.
-10. Hasil pengiriman dicatat untuk kebutuhan retry dan observabilitas.
+9. Backend menjadwalkan pekerjaan pengiriman push notification melalui FCM.
+10. Worker memproses pengiriman FCM dan mencatat hasil setiap percobaan.
+
+Pembuatan Signals, delivery record, dan notifikasi internal harus dikelola secara konsisten menggunakan transaksi database atau mekanisme transactional outbox.
 
 Kegagalan pengiriman FCM tidak boleh menyebabkan record Signals dan notifikasi internal yang sudah berhasil dibuat hilang.
 
@@ -134,6 +136,31 @@ Identitas pengirim dan penerima ditentukan dari data role Signals, bukan dari te
 
 Notifikasi kedaluwarsa hanya boleh dibuat satu kali untuk masing-masing role. Proses expiry yang dijalankan berulang tidak boleh menghasilkan notifikasi duplikat.
 
+### 4.2 Mekanisme Expiry Worker
+
+Proses expiry ditangani oleh background worker yang terpisah dari proses HTTP API.
+
+Worker bertanggung jawab untuk:
+
+1. Mencari Signals yang telah melewati `expires_at` tetapi belum berstatus `expired`.
+2. Mengunci atau mengklaim pekerjaan agar tidak diproses bersamaan oleh beberapa worker.
+3. Memperbarui status Signals menjadi `expired`.
+4. Membuat notifikasi `signal_expired` untuk role pengirim dan penerima.
+5. Memastikan perubahan status dan pembuatan notifikasi dilakukan secara konsisten.
+6. Menyelesaikan pekerjaan setelah seluruh operasi berhasil.
+
+Rekomendasi implementasi:
+
+- Gunakan PostgreSQL sebagai sumber data dan penyimpanan pekerjaan.
+- Gunakan kolom `expires_at` sebagai dasar pencarian pekerjaan yang sudah jatuh tempo.
+- Gunakan transaksi database dan mekanisme penguncian seperti `FOR UPDATE SKIP LOCKED` untuk mencegah worker memproses pekerjaan yang sama secara bersamaan.
+- Gunakan unique constraint atau idempotency key untuk mencegah notifikasi kedaluwarsa duplikat.
+- Worker dapat menggunakan polling berkala terhadap pekerjaan yang sudah jatuh tempo.
+
+Tidak diperlukan Redis hanya untuk kebutuhan expiry dan retry awal. Infrastruktur tambahan dapat dipertimbangkan jika beban pekerjaan Ours berkembang.
+
+Kegagalan worker tidak boleh menyebabkan Signals kehilangan status kedaluwarsanya secara permanen. Pekerjaan harus dapat diproses kembali dengan aman.
+
 ## 5. Status Pengiriman dan Dilihat
 
 Status pengiriman dan status Signals merupakan dua hal yang berbeda.
@@ -144,9 +171,9 @@ Status delivery dicatat pada tingkat pengiriman ke perangkat utama:
 
 | Status | Keterangan |
 |---|---|
-| `pending` | Delivery dibuat dan belum dicoba dikirim. |
+| `pending` | Delivery dibuat dan belum berhasil diselesaikan. |
 | `accepted` | FCM menerima permintaan pengiriman. |
-| `failed` | Pengiriman gagal dan tidak dapat dilanjutkan atau percobaan telah dihentikan. |
+| `failed` | Pengiriman gagal dan tidak dapat dilanjutkan atau seluruh percobaan telah dihentikan. |
 
 FCM accepted bukan bukti bahwa notifikasi benar-benar tampil atau telah dibaca pengguna.
 
@@ -193,14 +220,33 @@ Ketentuan:
 - Retry tidak boleh membuat record delivery baru untuk Signals yang sama.
 - Kegagalan pengiriman tidak boleh menghentikan proses bisnis Signals.
 - Hasil setiap percobaan harus dapat ditelusuri melalui informasi error dan waktu percobaan.
+- Worker harus memastikan pekerjaan retry tidak diproses secara bersamaan oleh beberapa worker.
 
 FCM TTL harus disesuaikan dengan sisa masa aktif Signals. Push yang sudah melewati waktu kedaluwarsa tidak boleh tetap dikirim sebagai sinyal aktif.
+
+### 6.1 Retry Worker
+
+Retry dikelola oleh background worker dengan jadwal yang disimpan di PostgreSQL.
+
+Informasi penjadwalan minimal meliputi:
+
+- `attempt_count`: jumlah percobaan yang telah dilakukan.
+- `last_attempt_at`: waktu percobaan terakhir.
+- `next_attempt_at`: waktu percobaan berikutnya.
+- `last_error_code`: kode error terakhir.
+- `last_error_message`: informasi error yang aman untuk dicatat.
+
+Worker mencari delivery berstatus `pending` yang sudah mencapai `next_attempt_at`.
+
+Setiap percobaan harus memperbarui informasi delivery yang sama. Jika percobaan berhasil, status menjadi `accepted`. Jika error permanen atau batas percobaan tercapai, status menjadi `failed`.
+
+Jika Signals sudah kedaluwarsa sebelum retry dijalankan, worker harus menghentikan pengiriman.
 
 ## 7. Notification Center
 
 Notification Center merupakan sistem notifikasi terpusat Ours yang berfungsi sebagai tempat menerima, membaca, dan menyimpan riwayat notifikasi.
 
-Notification Center tidak hanya digunakan oleh Signals. Fitur lain dapat menggunakan sistem yang sama ketika membutuhkan pemberitahuan kepada pengguna.
+Notification Center tidak hanya digunakan oleh Signals. Seluruh fitur Ours dapat menggunakan sistem yang sama ketika membutuhkan pemberitahuan kepada pengguna.
 
 ### 7.1 Antarmuka
 
@@ -208,14 +254,20 @@ Halaman Home memiliki ikon notifikasi sebagai akses menuju Notification Center.
 
 Elemen yang direncanakan:
 
-- Ikon notifikasi pada halaman utama.
-- Indikator jumlah notifikasi yang belum dibaca.
-- Daftar notifikasi terbaru.
-- Penanda notifikasi yang belum dibaca.
+- Ikon lonceng pada halaman utama.
+- Badge angka dengan bentuk rounded untuk menunjukkan jumlah notifikasi yang belum dibaca.
+- Animasi lonceng seperti sedang berbunyi sebagai penanda notifikasi baru.
+- Animasi shared-element transition ketika pengguna membuka Notification Center.
+- Animasi listing yang smooth ketika daftar notifikasi ditampilkan.
+- Penanda visual untuk notifikasi yang belum dibaca dan sudah dibaca.
 - Detail notifikasi.
 - Navigasi menuju resource atau fitur terkait apabila tersedia.
 
-Notification Center mengikuti role aktif pengguna. Ketika pengguna berpindah role, daftar notifikasi yang ditampilkan juga mengikuti role tersebut.
+Animasi lonceng hanya perlu dijalankan ketika terdapat notifikasi baru agar tidak mengganggu pengguna. Animasi dapat berhenti setelah pengguna membuka Notification Center.
+
+Ketika ikon notifikasi diklik, transisi shared element menghubungkan ikon pada halaman Home dengan elemen terkait di halaman Notification Center.
+
+Daftar notifikasi ditampilkan menggunakan animasi listing yang halus. Implementasi dapat menggunakan animasi staggered agar setiap item muncul secara berurutan tanpa membuat perpindahan terasa berat.
 
 ### 7.2 Cakupan Notifikasi
 
@@ -228,7 +280,22 @@ Artinya:
 - Notifikasi dapat diakses dari perangkat mana pun yang memiliki sesi role terkait.
 - Membaca notifikasi pada satu perangkat akan memperbarui status baca pada perangkat lain.
 
-### 7.3 Jenis Notifikasi Signals
+Notification Center mengikuti role aktif pengguna. Ketika pengguna berpindah role, daftar notifikasi yang ditampilkan juga mengikuti role tersebut.
+
+### 7.3 Badge dan Jumlah Belum Dibaca
+
+Badge pada ikon notifikasi menampilkan jumlah notifikasi dengan `read_at IS NULL` untuk role aktif.
+
+Ketentuan:
+
+- Jumlah badge dihitung berdasarkan data server.
+- Notifikasi baru akan meningkatkan jumlah badge.
+- Ketika notifikasi dibaca, jumlah badge diperbarui.
+- Perubahan jumlah harus tersinkronisasi antarperangkat yang menggunakan role sama.
+- Notifikasi yang sudah dibaca tetap tersimpan dan tidak lagi dihitung dalam badge.
+- Notifikasi yang sudah kedaluwarsa tetap mengikuti status baca masing-masing dan tidak otomatis dihapus dari daftar.
+
+### 7.4 Jenis Notifikasi Signals
 
 | Jenis | Penerima | Keterangan |
 |---|---|---|
@@ -237,19 +304,51 @@ Artinya:
 
 Notifikasi Signals memiliki referensi ke record Signals sehingga pengguna dapat membuka informasi terkait selama resource tersebut masih dapat diakses.
 
-### 7.4 Arsip Notifikasi
+### 7.5 Push Notification Lintas Fitur
+
+Push notification tidak terbatas pada Signals.
+
+Fitur Ours lainnya dapat menghasilkan notifikasi dan mengirimkannya melalui FCM apabila membutuhkan pemberitahuan kepada pengguna.
+
+Contoh:
+
+| Sumber | Contoh |
+|---|---|
+| Signals | Ada sinyal baru. |
+| Pengingat | Pengingat tanggal spesial setiap tanggal 15. |
+| Fitur mendatang | Pemberitahuan aktivitas atau perubahan pada fitur terkait. |
+
+Alur umum:
+
+1. Fitur menghasilkan suatu event.
+2. Backend memvalidasi event dan menentukan role penerima.
+3. Backend membuat record notifikasi di PostgreSQL.
+4. Backend menjadwalkan atau memproses pengiriman push notification melalui FCM.
+5. Worker mengirimkan push notification ke perangkat yang ditentukan oleh kebijakan fitur.
+6. Hasil pengiriman dicatat untuk kebutuhan observabilitas dan retry jika diperlukan.
+
+Setiap fitur dapat memiliki aturan penerima dan target perangkat yang berbeda. Kebijakan primary device khusus Signals tidak otomatis berlaku untuk semua fitur.
+
+Notification Center tetap menjadi sumber kebenaran. Kegagalan push notification tidak boleh menghapus atau membatalkan notifikasi yang sudah tersimpan di database.
+
+### 7.6 Arsip dan Retensi Notifikasi
 
 Notifikasi yang sudah dibaca tetap disimpan sebagai riwayat.
 
 Ketentuan:
 
+- Pengguna tidak dapat menghapus satu notifikasi.
+- Pengguna tidak dapat menghapus seluruh notifikasi.
+- Tidak tersedia fitur archive manual.
 - Membaca notifikasi tidak menghapus record.
 - Notifikasi kedaluwarsa tetap tersedia sebagai arsip.
-- Notifikasi memiliki status baca yang terpisah dari status resource terkait.
-- Menghapus atau mengarsipkan tampilan notifikasi tidak boleh otomatis menghapus record Signals.
-- Kebijakan retensi dan penghapusan permanen notifikasi belum ditetapkan.
+- Tidak ada penghapusan otomatis berdasarkan umur notifikasi.
+- Notifikasi tetap disimpan selama data Ours dipertahankan.
+- Pembersihan atau penghapusan permanen, apabila suatu saat diperlukan untuk pemeliharaan database, merupakan tindakan administratif dan bukan fitur pengguna.
 
-### 7.5 Model Data Konseptual
+Penghapusan notifikasi tidak boleh menjadi konsekuensi dari perubahan status baca maupun kedaluwarsa resource terkait.
+
+### 7.7 Model Data Konseptual
 
 Tabel `notifications` digunakan untuk menyimpan notifikasi lintas fitur.
 
@@ -264,6 +363,7 @@ Kolom konseptual:
 | `body` | Isi notifikasi |
 | `reference_type` | Jenis resource terkait, misalnya `signal` |
 | `reference_id` | ID resource terkait |
+| `idempotency_key` | Kunci untuk mencegah pembuatan notifikasi duplikat |
 | `read_at` | Waktu notifikasi dibaca, nullable |
 | `created_at` | Waktu notifikasi dibuat |
 
@@ -275,8 +375,43 @@ Aturan:
 - Isi notifikasi harus disusun atau divalidasi oleh backend.
 - Pembuatan notifikasi harus idempotent untuk event yang sama.
 - Untuk event expiry Signals, kombinasi resource, jenis notifikasi, dan penerima harus mencegah notifikasi duplikat.
+- Tidak ada proses penghapusan otomatis notifikasi berdasarkan umur.
 
 Notifikasi tidak harus memiliki satu tabel khusus untuk setiap fitur. Fitur baru dapat menggunakan tabel generik ini dengan jenis notifikasi dan referensi resource yang sesuai.
+
+### 7.8 Payload FCM
+
+Payload FCM menggunakan struktur generik agar dapat digunakan oleh berbagai fitur Ours.
+
+Contoh payload data untuk notifikasi Signals:
+
+```json
+{
+  "schema_version": "1",
+  "type": "signal_received",
+  "notification_id": "notification_uuid",
+  "resource_type": "signal",
+  "resource_id": "signal_uuid"
+}
+```
+
+Ketentuan:
+
+- `schema_version` digunakan untuk mengidentifikasi versi struktur payload.
+- `type` menunjukkan jenis event notifikasi.
+- `notification_id` mengidentifikasi record notifikasi di Notification Center.
+- `resource_type` menunjukkan jenis resource terkait.
+- `resource_id` menunjukkan ID resource terkait.
+- Seluruh nilai pada FCM data payload dikirim sebagai string.
+- Payload tidak boleh memuat informasi privat yang tidak diperlukan.
+- Detail resource harus diambil melalui API setelah aplikasi melakukan autentikasi dan otorisasi.
+- Aplikasi harus dapat menangani payload dengan versi yang belum dikenal secara aman.
+
+Untuk Signals, body push notification tetap netral:
+
+> Ada sinyal baru.
+
+Payload ini berfungsi sebagai petunjuk untuk aplikasi, bukan sebagai sumber data utama.
 
 ## 8. Model Data Konseptual Signals
 
@@ -309,23 +444,29 @@ Aturan:
 - Payload harus divalidasi berdasarkan jenis Signals.
 - Struktur payload tidak boleh sepenuhnya dipercayakan kepada klien.
 
+Untuk versi awal, jenis Signals menggunakan tipe standar. Jenis tambahan dapat diperkenalkan kemudian melalui definisi tipe yang tervalidasi di backend.
+
 ### 8.2 `signal_deliveries`
 
 Mencatat hasil pengiriman Signals ke perangkat utama role tujuan.
 
 Kolom konseptual:
 
-- `id`
-- `signal_id`
-- `device_id`
-- `fcm_token_id` (nullable)
-- `delivery_status`
-- `attempt_count`
-- `attempted_at`
-- `accepted_at`
-- `last_error_code`
-- `created_at`
-- `updated_at`
+| Kolom | Keterangan |
+|---|---|
+| `id` | UUID primary key |
+| `signal_id` | Referensi Signals |
+| `device_id` | Perangkat utama yang menjadi target |
+| `fcm_token_id` | Referensi token FCM, nullable |
+| `delivery_status` | Status delivery |
+| `attempt_count` | Jumlah percobaan pengiriman |
+| `last_attempt_at` | Waktu percobaan terakhir |
+| `next_attempt_at` | Jadwal percobaan berikutnya, nullable |
+| `accepted_at` | Waktu FCM menerima permintaan, nullable |
+| `last_error_code` | Kode error terakhir, nullable |
+| `last_error_message` | Informasi error terakhir yang aman, nullable |
+| `created_at` | Waktu record dibuat |
+| `updated_at` | Waktu record diperbarui |
 
 Aturan:
 
@@ -335,8 +476,33 @@ Aturan:
 - Status delivery tidak menggantikan status Signals.
 - Perubahan perangkat utama setelah Signals dibuat tidak mengubah target delivery Signals yang sudah ada.
 - FCM menerima permintaan pengiriman bukan bukti bahwa pengguna telah melihat Signals.
+- Retry dibatasi maksimal lima percobaan keseluruhan.
+- Delivery yang sudah selesai, gagal permanen, atau kedaluwarsa tidak boleh diproses ulang.
 
-## 9. Privasi dan Keamanan
+## 9. Website Administratif dan Pengelolaan Perangkat
+
+Ours direncanakan memiliki website administratif terpisah dari aplikasi Android.
+
+Website tersebut menjadi antarmuka pengelolaan operasional dan konfigurasi Ours.
+
+Cakupan yang direncanakan meliputi:
+
+- Pengelolaan database.
+- Pengelolaan credentials dan konfigurasi rahasia.
+- Pemantauan status server dan service Ours.
+- Pengelolaan perangkat terdaftar.
+- Penetapan dan pergantian perangkat utama.
+- Pencabutan akses perangkat.
+- Pemeriksaan notifikasi dan status delivery.
+- Pemantauan pekerjaan worker dan kegagalan proses.
+
+Penetapan primary device dilakukan melalui mekanisme administratif server, bukan oleh klien Android.
+
+Perubahan primary device tidak boleh secara otomatis mengubah target delivery Signals yang sudah dibuat.
+
+Website administratif harus memiliki autentikasi dan otorisasi tersendiri. Operasi administratif sensitif harus dibatasi dan dicatat untuk kebutuhan audit.
+
+## 10. Privasi dan Keamanan
 
 - Backend memvalidasi sesi dan otorisasi pembuat Signals.
 - Backend menentukan target berdasarkan `target_role` dan perangkat utama yang ditetapkan server.
@@ -348,17 +514,20 @@ Aturan:
 - Role yang tidak berhak tidak dapat membaca atau menandai Signals sebagai `seen`.
 - Notification Center harus memeriksa `recipient_role` pada setiap operasi baca dan perubahan status.
 - Referensi notifikasi tidak boleh menjadi jalan pintas untuk melewati otorisasi resource terkait.
+- Worker harus menggunakan akses database dengan hak minimum yang diperlukan.
+- Proses expiry dan retry harus aman terhadap eksekusi berulang maupun beberapa worker yang berjalan bersamaan.
+- Operasi administratif harus memiliki kontrol akses dan pencatatan audit.
 
-## 10. Belum Ditetapkan
+## 11. Belum Ditetapkan
 
-Hal-hal berikut masih memerlukan keputusan lebih lanjut:
+Hal-hal berikut masih memerlukan keputusan atau perincian lebih lanjut:
 
-- Apakah pengguna dapat menghapus notifikasi dari tampilan Notification Center.
-- Kebijakan retensi dan penghapusan permanen notifikasi.
-- Detail tampilan badge dan pengelompokan notifikasi.
-- Apakah notifikasi dari fitur lain memerlukan push notification atau cukup disimpan di Notification Center.
-- Detail payload Signals dan variasi jenis sinyal.
-- Mekanisme administratif untuk menetapkan atau mengganti perangkat utama.
-- Detail implementasi proses expiry, worker, dan penjadwalan retry.
+- Detail desain visual final Notification Center.
+- Detail jenis dan variasi Signals selain tipe standar awal.
+- Kebijakan penggantian perangkat utama ketika perangkat utama dicabut atau tidak lagi aktif.
+- Detail endpoint API untuk Notification Center dan pengelolaan Signals.
+- Detail struktur tabel final dan indeks database.
+- Detail implementasi website administratif.
+- Detail observabilitas, monitoring, dan dashboard worker.
 
 Keputusan yang sudah ditetapkan dalam dokumen ini tidak boleh dianggap belum diputuskan hanya karena detail implementasinya masih perlu disempurnakan.
