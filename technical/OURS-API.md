@@ -12,7 +12,7 @@
 
 Dokumen ini mendefinisikan kontrak komunikasi antara aplikasi Ours dan backend API.
 
-Cakupan dokumentasi meliputi:
+Cakupan dokumentasi:
 
 - Autentikasi Google.
 - Registrasi dan pengelolaan perangkat.
@@ -20,6 +20,7 @@ Cakupan dokumentasi meliputi:
 - Android Keystore dan device binding.
 - Session dan role.
 - Informasi utama aplikasi.
+- Notification Center dan push notification.
 - Import dan input salinan arsip WhatsApp melalui Our Chats.
 - Signals.
 - Whereabouts.
@@ -32,40 +33,33 @@ Dokumen ini berfokus pada perilaku API yang terlihat oleh klien, bukan detail im
 
 Dokumen ini berstatus **Active** dan menjadi acuan kontrak API Ours v1.
 
-Detail teknis yang belum memiliki spesifikasi implementasi lengkap akan diselesaikan ketika pengembangan aplikasi dan backend berlangsung. Hal tersebut tidak membatalkan keputusan arsitektur dan perilaku produk yang telah ditetapkan dalam dokumen ini.
+Detail teknis yang belum memiliki spesifikasi implementasi lengkap akan diselesaikan ketika pengembangan aplikasi dan backend berlangsung. Hal tersebut tidak membatalkan keputusan arsitektur dan perilaku produk yang telah ditetapkan.
 
 ## 2. API Fundamentals
 
 ### 2.1 Base URL dan Base Path
 
-**Confirmed:** Seluruh endpoint Ours wajib menggunakan domain dan base path berikut:
+**Confirmed:** Seluruh endpoint Ours wajib menggunakan:
 
 `https://api.skaya.id/api/v1/ours/`
 
-Tidak ada endpoint Ours yang dikecualikan dari ketentuan ini.
-
 Contoh:
 
-`https://api.skaya.id/api/v1/ours/auth/google`
+- `https://api.skaya.id/api/v1/ours/auth/google`
+- `https://api.skaya.id/api/v1/ours/home`
+- `https://api.skaya.id/api/v1/ours/notifications`
+- `https://api.skaya.id/api/v1/ours/signals`
 
-`https://api.skaya.id/api/v1/ours/home`
-
-`https://api.skaya.id/api/v1/ours/app/updates/android`
-
-Ketentuan ini berlaku untuk seluruh kelompok endpoint, termasuk authentication, devices, sessions, chats, signals, whereabouts, media, dan app updates.
-
-Tidak diperbolehkan menggunakan domain API lain atau menghilangkan prefix `/api/v1/ours/` pada endpoint Ours.
+Tidak ada endpoint Ours yang dikecualikan dari ketentuan ini.
 
 ### 2.2 Versioning
 
-**Confirmed:** Ours menggunakan URL-based versioning.
-
-Versi API ditempatkan setelah `/api/` dan sebelum namespace Ours.
+Ours menggunakan URL-based versioning.
 
 Contoh:
 
-- `https://api.skaya.id/api/v1/ours/...`
-- `https://api.skaya.id/api/v2/ours/...` apabila suatu saat diperlukan versi baru.
+- `/api/v1/ours/...`
+- `/api/v2/ours/...` apabila suatu saat diperlukan versi baru.
 
 Perubahan yang tidak kompatibel dengan klien lama harus dipertimbangkan sebagai perubahan versi API.
 
@@ -76,7 +70,7 @@ Penambahan field opsional atau endpoint baru yang tidak merusak kompatibilitas t
 | Method | Penggunaan |
 |---|---|
 | GET | Mengambil resource atau informasi. |
-| POST | Membuat resource atau menjalankan suatu operasi. |
+| POST | Membuat resource atau menjalankan operasi. |
 | PUT | Mengganti representasi resource secara keseluruhan. |
 | PATCH | Memperbarui sebagian resource. |
 | DELETE | Menghapus resource apabila operasi tersebut memang diizinkan. |
@@ -89,7 +83,7 @@ Request dan response JSON menggunakan:
 
 Upload file menggunakan `multipart/form-data`.
 
-Input salinan chat dapat menggunakan JSON dengan konten teks sebagai payload.
+Input salinan chat menggunakan JSON dengan konten teks sebagai payload.
 
 ### 2.5 Character Encoding
 
@@ -99,11 +93,12 @@ Seluruh data JSON dan teks menggunakan UTF-8.
 
 | Komponen | Teknologi | Fungsi |
 |---|---|---|
-| API Backend | Node.js + Fastify | Menangani HTTP API dan business logic. |
-| Database | PostgreSQL | Menyimpan data terstruktur. |
-| Object Storage | MinIO | Menyimpan media dan file secara privat. |
-| Push Notification | Firebase Cloud Messaging | Mengirim notifikasi kepada perangkat. |
+| API Backend | Node.js + Fastify | HTTP API dan business logic. |
+| Database | PostgreSQL | Data terstruktur dan sumber kebenaran. |
+| Object Storage | MinIO | Media dan file privat. |
+| Push Notification | Firebase Cloud Messaging | Pemberitahuan kepada perangkat. |
 | Realtime Connection | WebSocket / Socket.IO | Connection status, signaling, dan realtime events. |
+| Background Worker | Node.js worker | Expiry, retry, dan pekerjaan terjadwal. |
 
 REST API menjadi jalur utama operasi data. WebSocket/Socket.IO digunakan untuk kebutuhan realtime tertentu, bukan sebagai jalur utama pengiriman lokasi Whereabouts.
 
@@ -111,9 +106,9 @@ REST API menjadi jalur utama operasi data. WebSocket/Socket.IO digunakan untuk k
 
 ### 3.1 Authentication Mechanism
 
-**Confirmed:** Ours menggunakan Google Sign-In sebagai metode autentikasi awal.
+Ours menggunakan Google Sign-In sebagai metode autentikasi awal.
 
-Google ID token hanya digunakan sebagai bukti autentikasi awal. Token tersebut bukan access token untuk mengakses endpoint Ours.
+Google ID token hanya digunakan sebagai bukti autentikasi awal, bukan sebagai access token untuk endpoint Ours.
 
 Backend bertanggung jawab untuk:
 
@@ -122,15 +117,15 @@ Backend bertanggung jawab untuk:
 3. Memeriksa audience dan masa berlaku token.
 4. Mengambil identitas Google berdasarkan `sub`.
 5. Memeriksa apakah identitas tersebut termasuk dalam allowlist Ours.
-6. Melanjutkan proses autentikasi apabila seluruh pemeriksaan berhasil.
+6. Melanjutkan autentikasi apabila seluruh pemeriksaan berhasil.
 
 Akun Google lain yang tidak diizinkan harus ditolak.
 
-Satu akun Google dapat digunakan untuk mengakses role Sakha maupun Aya. Identitas Google tidak menentukan role aktif maupun `owner_role` perangkat.
+Satu akun Google dapat mengakses role Sakha maupun Aya. Identitas Google tidak menentukan role aktif maupun `owner_role` perangkat.
 
 ### 3.2 Access Token
 
-**Confirmed:** Access token menggunakan JWT.
+Access token menggunakan JWT.
 
 Ketentuan:
 
@@ -138,7 +133,7 @@ Ketentuan:
 - Masa berlaku sekitar 15 menit.
 - Dikirim melalui HTTP Authorization header.
 - Tidak boleh dikirim melalui URL atau query parameter.
-- Backend tetap memeriksa status session dan perangkat untuk memastikan token masih berlaku secara operasional.
+- Backend tetap memeriksa status session dan perangkat.
 
 Contoh:
 
@@ -146,7 +141,7 @@ Contoh:
 
 ### 3.3 Refresh Token
 
-**Confirmed:** Refresh token menggunakan token opaque yang dihasilkan secara acak.
+Refresh token menggunakan opaque token acak.
 
 Ketentuan:
 
@@ -163,77 +158,81 @@ Masa berlaku absolut dan idle timeout dapat ditentukan pada tahap implementasi.
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `https://api.skaya.id/api/v1/ours/auth/google` | Memulai autentikasi menggunakan Google ID token. |
-| POST | `https://api.skaya.id/api/v1/ours/auth/refresh` | Memperbarui access token menggunakan refresh token. |
+| POST | `/auth/google` | Autentikasi Google dan registrasi/pengenalan perangkat. |
+| POST | `/auth/refresh` | Memperbarui token. |
 
 #### Google Authentication
 
-`POST https://api.skaya.id/api/v1/ours/auth/google`
+`POST /api/v1/ours/auth/google`
 
 **Request:**
 
-    {
-      "id_token": "<google_id_token>",
-      "device": {
-        "installation_id": "<installation_id>",
-        "label": "<device_label>",
-        "platform": "android",
-        "app_version": "<app_version>",
-        "fingerprint": {
-          "manufacturer": "<manufacturer>",
-          "brand": "<brand>",
-          "model": "<model>",
-          "device": "<device>",
-          "product": "<product>"
-        },
-        "key": {
-          "algorithm": "<key_algorithm>",
-          "public_key": "<public_key>"
-        }
-      }
+```json
+{
+  "id_token": "<google_id_token>",
+  "device": {
+    "installation_id": "<installation_id>",
+    "label": "<device_label>",
+    "platform": "android",
+    "app_version": "<app_version>",
+    "fingerprint": {
+      "manufacturer": "<manufacturer>",
+      "brand": "<brand>",
+      "model": "<model>",
+      "device": "<device>",
+      "product": "<product>"
+    },
+    "key": {
+      "algorithm": "<key_algorithm>",
+      "public_key": "<public_key>"
     }
+  }
+}
+```
 
 Keterangan:
 
-- `installation_id` merupakan identitas unik instalasi aplikasi.
-- `label` merupakan nama tampilan perangkat yang dapat diatur sesuai role.
+- `installation_id` merupakan identitas unik instalasi.
+- `label` merupakan nama tampilan perangkat.
 - `fingerprint` berisi karakteristik perangkat Android.
 - `public_key` merupakan public key yang dihasilkan melalui Android Keystore.
 - Private key tidak pernah dikirim ke backend.
 
-Backend memvalidasi Google ID token, allowlist, identitas instalasi, dan status perangkat sebelum menerbitkan session.
+Backend memvalidasi Google ID token, allowlist, identitas instalasi, dan status perangkat.
 
-Apabila perangkat belum terdaftar, backend memeriksa batas perangkat dan melakukan proses registrasi.
+Apabila perangkat belum terdaftar, backend memeriksa batas perangkat dan menjalankan proses registrasi sesuai kebijakan.
 
 **Response:**
 
-    {
-      "data": {
-        "access_token": "<ours_access_token>",
-        "refresh_token": "<ours_refresh_token>",
-        "token_type": "Bearer",
-        "expires_in": 900,
-        "device": {
-          "device_id": "<device_id>",
-          "owner_role": "sakha"
-        },
-        "active_role": "sakha",
-        "available_roles": [
-          "sakha",
-          "aya"
-        ]
-      }
-    }
+```json
+{
+  "data": {
+    "access_token": "<ours_access_token>",
+    "refresh_token": "<ours_refresh_token>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "device": {
+      "device_id": "<device_id>",
+      "owner_role": "sakha"
+    },
+    "active_role": "sakha",
+    "available_roles": [
+      "sakha",
+      "aya"
+    ]
+  }
+}
+```
 
 #### Refresh Request
 
-`POST https://api.skaya.id/api/v1/ours/auth/refresh`
+`POST /api/v1/ours/auth/refresh`
 
-**Request:**
-
-    {
-      "refresh_token": "<refresh_token>"
-    }
+```json
+{
+  "refresh_token": "<refresh_token>"
+}
+```
 
 Refresh yang berhasil mengembalikan access token baru dan refresh token hasil rotasi.
 
@@ -241,209 +240,127 @@ Refresh yang berhasil mengembalikan access token baru dan refresh token hasil ro
 
 ### 4.1 Device Identity
 
-Setiap perangkat terdaftar memiliki satu `device_id` yang diterbitkan backend.
+Setiap perangkat terdaftar memiliki `device_id` yang diterbitkan backend.
 
 Setiap instalasi aplikasi memiliki `installation_id` yang dibuat secara acak oleh aplikasi.
-
-Kedua identitas tersebut memiliki fungsi berbeda:
 
 | Identitas | Penerbit | Fungsi |
 |---|---|---|
 | `installation_id` | Aplikasi Android | Mengidentifikasi instalasi aplikasi. |
-| `device_id` | Backend Ours | Mengidentifikasi record perangkat terdaftar. |
+| `device_id` | Backend Ours | Mengidentifikasi record perangkat. |
 
-`installation_id` bukan pengganti `device_id`. Backend menggunakan keduanya untuk menghubungkan instalasi aplikasi dengan record perangkat yang terdaftar.
+`installation_id` bukan pengganti `device_id`.
 
 ### 4.2 Device Fingerprint
 
-**Confirmed:** Ours menggunakan gabungan metadata perangkat sebagai fingerprint tambahan.
-
-Field fingerprint:
+Ours menggunakan gabungan metadata perangkat sebagai fingerprint tambahan.
 
 | Field | Sumber | Fungsi |
 |---|---|---|
-| `manufacturer` | Android Build | Informasi produsen perangkat. |
-| `brand` | Android Build | Informasi merek perangkat. |
-| `model` | Android Build | Informasi model perangkat. |
-| `device` | Android Build | Kode internal perangkat Android. |
-| `product` | Android Build | Kode produk perangkat Android. |
+| `manufacturer` | Android Build | Informasi produsen. |
+| `brand` | Android Build | Informasi merek. |
+| `model` | Android Build | Informasi model. |
+| `device` | Android Build | Kode internal perangkat. |
+| `product` | Android Build | Kode produk perangkat. |
 
-Contoh representasi:
+Fingerprint digunakan untuk identifikasi dan audit, bukan sebagai bukti autentikasi tunggal.
 
-    {
-      "installation_id": "<installation_id>",
-      "fingerprint": {
-        "manufacturer": "Infinix",
-        "brand": "Infinix",
-        "model": "GT 20 Pro",
-        "device": "X6871",
-        "product": "X6871"
-      }
-    }
+Tidak digunakan sebagai persyaratan identitas perangkat:
 
-Metadata tersebut digunakan untuk:
-
-- Mengenali karakteristik perangkat.
-- Membantu membedakan perangkat dalam daftar perangkat.
-- Memeriksa konsistensi informasi perangkat.
-- Membantu proses pemeriksaan keamanan dan audit.
-
-Fingerprint bukan bukti autentikasi tunggal karena sebagian atribut dapat sama pada banyak perangkat dan tidak selalu bersifat unik.
-
-**Tidak digunakan:** `ANDROID_ID`, nomor seri perangkat, IMEI, maupun identifier hardware terbatas lainnya sebagai persyaratan identitas perangkat.
+- `ANDROID_ID`
+- Nomor seri perangkat
+- IMEI
+- Identifier hardware terbatas lainnya
 
 ### 4.3 Cryptographic Device Binding
 
-**Confirmed:** Ours menggunakan Android Keystore sebagai lapisan pengamanan identitas instalasi.
-
-Pada proses registrasi:
-
-1. Aplikasi membuat pasangan public/private key melalui Android Keystore.
-2. Private key tetap tersimpan di perangkat dan tidak dikirim ke backend.
-3. Public key dikirim kepada backend.
-4. Backend menyimpan public key yang terhubung dengan instalasi dan perangkat terdaftar.
-5. Backend dapat menggunakan mekanisme challenge-response untuk memverifikasi kepemilikan private key.
-
-Tujuannya adalah memberikan bukti kriptografis bahwa request berasal dari instalasi yang memiliki private key terkait.
-
-#### 4.3.1 Key Configuration
-
-Key untuk device binding harus dirancang agar tidak bergantung pada autentikasi biometrik atau autentikasi layar kunci setiap kali digunakan.
+Ours menggunakan Android Keystore sebagai lapisan pengamanan identitas instalasi.
 
 Ketentuan:
 
-- Jangan mewajibkan biometrik untuk setiap operasi private key.
-- Jangan mewajibkan autentikasi layar kunci untuk setiap operasi private key apabila tidak diperlukan.
-- Hindari konfigurasi key yang menyebabkan perubahan enrollment biometrik secara otomatis menginvalidasi key.
-- Jangan mengikat identitas instalasi pada data biometrik tertentu.
-- Perubahan PIN, password, pattern, atau konfigurasi keamanan layar kunci tidak boleh menjadi alasan invalidasi dalam konfigurasi key yang dipilih, selama platform mengizinkan konfigurasi tersebut.
-- Aplikasi harus mendeteksi apabila key tidak tersedia atau tidak dapat digunakan.
-- Aplikasi tidak boleh menganggap key baru sebagai identitas instalasi lama tanpa proses verifikasi backend.
+1. Aplikasi membuat pasangan public/private key melalui Android Keystore.
+2. Private key tetap berada di perangkat.
+3. Public key dikirim kepada backend.
+4. Backend menghubungkan public key dengan perangkat.
+5. Backend dapat menggunakan challenge-response untuk memverifikasi kepemilikan private key.
 
-Konfigurasi tersebut mengurangi risiko invalidasi yang disebabkan oleh kebijakan autentikasi key. Namun, Android Keystore tetap memiliki kondisi sistem tertentu yang dapat membuat key tidak tersedia atau tidak valid.
+Key tidak boleh mewajibkan autentikasi biometrik atau layar kunci setiap kali digunakan apabila tidak diperlukan.
 
-#### 4.3.2 Uninstall and Key Persistence
+Perubahan konfigurasi layar kunci atau biometrik harus diuji terhadap konfigurasi Keystore yang dipilih. Sistem tidak boleh menjanjikan key tetap tersedia setelah uninstall karena Android dapat menghapus key terkait aplikasi.
 
-Key Android Keystore terikat dengan identitas aplikasi pada perangkat. Uninstall aplikasi dapat menghapus key yang terkait dengan aplikasi tersebut.
+Jika key hilang atau tidak dapat digunakan:
 
-Karena itu, sistem tidak boleh menjanjikan bahwa private key akan tetap tersedia setelah uninstall.
-
-Ketika aplikasi dipasang ulang:
-
-1. Aplikasi memeriksa keberadaan key yang sebelumnya digunakan.
-2. Jika key tidak tersedia, aplikasi membuat pasangan key baru.
-3. Aplikasi tidak langsung menganggapnya sebagai perangkat baru.
-4. Aplikasi menjalankan proses pemulihan identitas instalasi.
-5. Backend memeriksa record perangkat dan status registrasi sebelumnya.
-6. Backend memverifikasi pemulihan sebelum menghubungkan public key baru dengan perangkat yang sudah terdaftar.
-
-Pembuatan key baru tidak otomatis memberikan slot perangkat baru.
-
-#### 4.3.3 Key Recovery
-
-Apabila key hilang, rusak, atau tidak dapat digunakan:
-
-- Aplikasi harus mendeteksi kondisi tersebut.
-- Backend harus mempertahankan record perangkat sebelumnya.
-- Pemulihan harus melalui proses verifikasi yang diizinkan backend.
+- Aplikasi mendeteksi kondisi tersebut.
+- Aplikasi tidak otomatis menganggap instalasi baru sebagai perangkat baru.
+- Pemulihan harus melalui verifikasi backend.
 - Public key lama dinonaktifkan setelah penggantian berhasil.
-- Public key baru dihubungkan dengan instalasi dan perangkat yang sudah diverifikasi.
-- Jika pemulihan tidak dapat diverifikasi, backend tidak boleh memberikan akses berdasarkan fingerprint saja.
+- Fingerprint saja tidak cukup untuk memberikan kembali identitas perangkat.
 
-Prosedur verifikasi pemulihan dan mekanisme challenge-response ditetapkan pada implementasi keamanan.
-
-### 4.4 Device Label
-
-Device label merupakan nama tampilan yang dapat diatur secara independen oleh masing-masing role.
-
-Contoh:
-
-- Sakha memberikan label `Saka`.
-- Aya memberikan label `HP Aya`.
-
-Label tidak digunakan sebagai identitas perangkat maupun bukti autentikasi.
-
-Metadata model perangkat tetap menjadi informasi karakteristik perangkat yang dikirim oleh aplikasi.
-
-### 4.5 Primary Owner
+### 4.4 Device Ownership
 
 Setiap perangkat memiliki satu `owner_role` tetap:
 
 - `sakha`
 - `aya`
 
-`owner_role` ditentukan ketika perangkat didaftarkan atau melalui pengelolaan administratif di sisi backend.
+`owner_role` ditentukan ketika perangkat didaftarkan atau melalui administrasi server.
 
 `owner_role` tidak berubah ketika perangkat berganti active role.
 
-Setiap perangkat otomatis memperoleh akses ke kedua role, tetapi penentuan target perangkat untuk Whereabouts dan routing Signals menggunakan `owner_role`.
+Setiap perangkat otomatis memperoleh akses ke kedua role, tetapi routing fitur yang membutuhkan perangkat target menggunakan `owner_role`.
 
-### 4.6 Device Limits
+### 4.5 Device Limits
 
 Ketentuan perangkat:
 
-- Maksimal empat perangkat unik terdaftar secara global.
-- Maksimal dua perangkat yang dihitung untuk masing-masing `owner_role`.
-- Satu perangkat dihitung satu kali, meskipun memiliki dua role session.
-- Perangkat yang direvoke tidak lagi menggunakan slot perangkat aktif.
-- Perangkat yang memiliki dua role session tetap dihitung sebagai satu perangkat.
+- Maksimal empat perangkat unik aktif secara keseluruhan.
+- Maksimal dua perangkat aktif untuk setiap `owner_role`.
+- Satu perangkat dihitung satu kali meskipun memiliki dua role session.
+- Perangkat revoked tidak menggunakan slot perangkat aktif.
+- Record perangkat revoked tetap disimpan untuk audit.
 
-### 4.7 First Login and Registration Flow
+### 4.6 Primary Device
 
-Registrasi awal perangkat mengikuti alur berikut:
+Setiap `owner_role` memiliki tepat satu primary device aktif setelah konfigurasi primary ditetapkan.
 
-1. Aplikasi membuat `installation_id` secara acak.
-2. Aplikasi membuat pasangan key melalui Android Keystore.
-3. Pengguna melakukan Google Sign-In.
-4. Aplikasi membaca metadata perangkat Android.
-5. Aplikasi mengirim Google ID token, installation ID, fingerprint, dan public key kepada backend.
-6. Backend memvalidasi Google ID token dan allowlist.
-7. Backend memeriksa apakah instalasi sudah terdaftar.
-8. Backend melakukan registrasi atau pengenalan perangkat sesuai hasil pemeriksaan.
-9. Backend menentukan `device_id` dan `owner_role` sesuai kebijakan registrasi.
-10. Backend menerbitkan session dan token yang diperlukan.
-11. Aplikasi menampilkan splash/loading screen untuk persiapan aplikasi dan sistem.
-12. Aplikasi mengambil data Home yang diperlukan.
+Ketentuan:
 
-Alur ini berlaku untuk Sakha maupun Aya.
+- Primary device ditandai melalui `is_primary = true`.
+- Penetapan dan penggantian primary dilakukan melalui administrasi server atau website administratif Ours.
+- Aplikasi Android tidak menyediakan pemilihan primary device secara bebas.
+- Perangkat secondary tetap dapat mengakses Ours dan Notification Center.
+- Perangkat secondary tidak menjadi target push Signals.
+- Backend wajib menjaga agar satu role tidak memiliki lebih dari satu primary device aktif.
 
-### 4.8 Reinstallation and Device Recovery
+Jika primary device tidak tersedia atau dicabut, backend tidak boleh otomatis memilih secondary device sebagai primary tanpa tindakan administratif.
 
-`installation_id` disimpan pada penyimpanan aplikasi. Uninstall dapat menyebabkan data tersebut hilang.
-
-Jika aplikasi dipasang ulang:
-
-- Aplikasi dapat menghasilkan `installation_id` baru.
-- Backend tidak boleh langsung menganggap instalasi baru sebagai perangkat fisik baru tanpa pemeriksaan.
-- Proses pemulihan harus memeriksa informasi perangkat, status registrasi sebelumnya, dan bukti kepemilikan yang tersedia.
-- Key Android Keystore yang lama mungkin tidak lagi tersedia.
-- Aplikasi dapat membuat key baru setelah proses pemulihan dimulai.
-- Perangkat yang kehilangan identitas instalasi tidak otomatis memperoleh slot baru.
-
-### 4.9 Device Endpoints
+### 4.7 Device Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `https://api.skaya.id/api/v1/ours/devices` | Mengambil daftar perangkat terdaftar. |
-| GET | `https://api.skaya.id/api/v1/ours/devices/current` | Mengambil informasi perangkat saat ini. |
-| GET | `https://api.skaya.id/api/v1/ours/devices/{device_id}` | Mengambil detail perangkat. |
-| PATCH | `https://api.skaya.id/api/v1/ours/devices/{device_id}/labels` | Memperbarui label perangkat untuk role aktif. |
+| GET | `/devices` | Mengambil daftar perangkat. |
+| GET | `/devices/current` | Mengambil informasi perangkat saat ini. |
+| GET | `/devices/{device_id}` | Mengambil detail perangkat. |
+| PATCH | `/devices/{device_id}/labels` | Memperbarui label perangkat untuk role aktif. |
 
-Registrasi perangkat dilakukan melalui proses autentikasi awal.
+Registrasi perangkat dilakukan melalui autentikasi awal.
 
-### 4.10 Device Revocation
+Penetapan primary device dan perubahan status perangkat merupakan operasi administratif dan tidak termasuk endpoint aplikasi Android biasa.
+
+### 4.8 Device Revocation
 
 Revocation merupakan tindakan administratif di sisi server.
 
 Ketika perangkat direvoke:
 
 - Kedua role session dinonaktifkan.
-- Access token perangkat harus ditolak segera, meskipun JWT belum kedaluwarsa.
+- Access token perangkat harus ditolak segera meskipun JWT belum kedaluwarsa.
 - Refresh token tidak dapat digunakan lagi.
 - Slot perangkat aktif dibebaskan.
-- Catatan perangkat tetap disimpan untuk kebutuhan audit.
+- Record perangkat tetap disimpan untuk audit.
+- Jika perangkat tersebut primary, status primary harus ditangani melalui administrasi server.
 
-Backend wajib memeriksa status perangkat dan session pada setiap endpoint terproteksi atau menggunakan mekanisme ekuivalen yang menjamin pencabutan akses segera.
+Backend wajib memeriksa status perangkat dan session pada endpoint terproteksi atau menggunakan mekanisme ekuivalen yang menjamin pencabutan akses segera.
 
 ## 5. Sessions and Roles
 
@@ -468,68 +385,58 @@ Ketentuan:
 
 - Session Sakha dan Aya berdiri secara independen.
 - Pergantian role mengaktifkan session sesuai role tujuan.
-- Pergantian role tidak mengganti atau membatalkan session role lainnya.
+- Pergantian role tidak membatalkan session role lainnya.
 - Setiap role session memiliki token dan status session masing-masing.
-- Perangkat tetap memiliki satu `owner_role` yang tidak berubah.
+- `owner_role` perangkat tidak berubah.
 
 ### 5.3 Role Switching
 
-Contoh:
+Contoh: perangkat milik Aya memiliki `owner_role = aya`, session Aya, dan session Sakha.
 
-Perangkat milik Aya memiliki:
+Ketika berpindah dari role Aya ke Sakha:
 
-- `owner_role = aya`
-- Session Aya.
-- Session Sakha.
-
-Ketika Aya sedang menggunakan role Aya dan berpindah ke role Sakha:
-
-1. Aplikasi meminta pergantian role kepada backend.
-2. Backend mengenali perangkat yang sama melalui identitas instalasi dan data perangkat.
-3. Backend memeriksa apakah session Sakha pada perangkat tersebut tersedia dan valid.
+1. Aplikasi meminta pergantian role.
+2. Backend mengenali perangkat yang sama.
+3. Backend memeriksa session Sakha pada perangkat tersebut.
 4. Backend mengaktifkan session Sakha.
 5. Backend menerbitkan access token untuk role Sakha.
-6. Aplikasi menggunakan session Sakha tanpa mengganti `owner_role` perangkat.
-
-Perangkat tersebut tetap merupakan perangkat milik Aya untuk kebutuhan routing dan pemilihan target perangkat.
+6. Aplikasi menggunakan session Sakha tanpa mengubah `owner_role`.
 
 ### 5.4 Session Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `https://api.skaya.id/api/v1/ours/sessions/current` | Mengambil informasi session aktif. |
-| GET | `https://api.skaya.id/api/v1/ours/sessions` | Mengambil session yang relevan dengan perangkat. |
-| POST | `https://api.skaya.id/api/v1/ours/sessions/switch-role` | Mengaktifkan role session yang dituju. |
+| GET | `/sessions/current` | Mengambil session aktif. |
+| GET | `/sessions` | Mengambil session yang relevan dengan perangkat. |
+| POST | `/sessions/switch-role` | Mengaktifkan role session tujuan. |
 
 **Switch role request:**
 
-`POST https://api.skaya.id/api/v1/ours/sessions/switch-role`
+`POST /api/v1/ours/sessions/switch-role`
 
-    {
-      "role": "aya"
-    }
+```json
+{
+  "role": "aya"
+}
+```
 
-Backend harus memastikan bahwa perangkat memiliki akses ke role tersebut dan session yang sesuai masih valid.
+Backend memastikan perangkat memiliki akses ke role tersebut dan session yang sesuai masih valid.
 
-Respons pergantian role memberikan access token yang sesuai dengan role tujuan.
+Respons memberikan access token untuk role tujuan.
 
 ### 5.5 Session Lifecycle
 
-Pergantian role merupakan mekanisme perpindahan konteks penggunaan aplikasi.
+Pergantian role merupakan perpindahan konteks penggunaan aplikasi. Kedua role session tetap independen dan tidak saling menghapus.
 
-Kedua role session tetap independen dan tidak saling menghapus atau menggantikan.
-
-Status session dan perangkat tetap menjadi dasar validasi seluruh request terproteksi.
+Status session dan perangkat menjadi dasar validasi seluruh request terproteksi.
 
 ## 6. Home and Application Data
 
 ### 6.1 Home Endpoint
 
-**Endpoint:**
+`GET /api/v1/ours/home`
 
-`GET https://api.skaya.id/api/v1/ours/home`
-
-Endpoint digunakan untuk mengambil data awal halaman utama dalam satu request.
+Endpoint mengambil data awal halaman utama dalam satu request.
 
 Contoh kelompok informasi:
 
@@ -537,15 +444,27 @@ Contoh kelompok informasi:
 - Informasi perangkat saat ini.
 - Ringkasan Signals.
 - Status atau ringkasan Whereabouts.
+- Ringkasan notifikasi.
 - Informasi aplikasi yang relevan.
 
-Data yang terlalu dinamis atau membutuhkan pembaruan realtime tidak harus dimasukkan ke endpoint ini.
+Contoh struktur ringkasan notifikasi:
+
+```json
+{
+  "notifications": {
+    "unread_count": 3,
+    "latest_created_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+`unread_count` dihitung untuk role aktif yang sedang digunakan.
+
+Data yang terlalu dinamis atau membutuhkan pembaruan realtime tidak harus dimasukkan ke endpoint Home.
 
 ### 6.2 First Login Preparation
 
-Setelah proses autentikasi dan registrasi perangkat berhasil, aplikasi melakukan persiapan awal.
-
-Persiapan meliputi:
+Setelah autentikasi dan registrasi perangkat berhasil, aplikasi:
 
 - Memeriksa session aktif.
 - Menginisialisasi kebutuhan aplikasi.
@@ -553,360 +472,888 @@ Persiapan meliputi:
 - Menginisialisasi koneksi realtime jika diperlukan.
 - Menyiapkan komponen aplikasi yang dibutuhkan.
 
-Aplikasi dapat menampilkan splash/loading screen selama proses tersebut berlangsung.
+Aplikasi dapat menampilkan splash/loading screen selama proses berlangsung.
 
-## 7. Our Chats
+## 7. Notification Center
 
 ### 7.1 Overview
 
+Notification Center merupakan sistem notifikasi terpusat Ours yang digunakan oleh Signals dan fitur lain.
+
+Notification Center memiliki dua bagian:
+
+1. **In-app notification:** record notifikasi yang disimpan di PostgreSQL dan ditampilkan melalui aplikasi.
+2. **Push notification:** pemberitahuan yang dikirim melalui Firebase Cloud Messaging.
+
+PostgreSQL merupakan sumber kebenaran Notification Center. FCM hanya menjadi kanal pemberitahuan.
+
+Ketentuan:
+
+- Setiap notifikasi ditujukan kepada satu role.
+- Notification Center Sakha hanya menampilkan notifikasi Sakha.
+- Notification Center Aya hanya menampilkan notifikasi Aya.
+- Notifikasi yang sudah dibaca tetap disimpan sebagai riwayat.
+- Pengguna tidak dapat menghapus notifikasi.
+- Tidak tersedia fitur archive manual.
+- Tidak ada penghapusan otomatis berdasarkan umur notifikasi.
+- Penghapusan permanen, apabila suatu saat diperlukan, merupakan tindakan administratif.
+
+### 7.2 Notification Endpoints
+
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| GET | `/notifications` | Mengambil daftar notifikasi role aktif. |
+| GET | `/notifications/unread-count` | Mengambil jumlah notifikasi belum dibaca. |
+| GET | `/notifications/{notification_id}` | Mengambil detail notifikasi. |
+| PATCH | `/notifications/{notification_id}/read` | Menandai satu notifikasi telah dibaca. |
+| POST | `/notifications/read-all` | Menandai seluruh notifikasi role aktif telah dibaca. |
+
+Tidak tersedia endpoint untuk menghapus notifikasi atau melakukan archive manual.
+
+### 7.3 Notification List
+
+**Request:**
+
+`GET /api/v1/ours/notifications?limit=20&before=<cursor>`
+
+Parameter:
+
+| Parameter | Wajib | Keterangan |
+|---|---|---|
+| `limit` | Tidak | Jumlah data yang diminta. |
+| `before` | Tidak | Cursor untuk mengambil data yang lebih lama. |
+| `unread_only` | Tidak | Jika `true`, hanya mengembalikan notifikasi belum dibaca. |
+| `type` | Tidak | Filter berdasarkan jenis notifikasi yang didukung. |
+
+Ketentuan:
+
+- Default sorting menggunakan `created_at DESC`.
+- Pagination menggunakan cursor.
+- `recipient_role` ditentukan dari session terautentikasi, bukan dari parameter bebas klien.
+- Notifikasi read dan unread tetap dapat ditampilkan.
+- Filter tidak boleh memungkinkan akses ke notifikasi milik role lain.
+
+**Contoh response:**
+
+```json
+{
+  "data": [
+    {
+      "id": "<notification_id>",
+      "type": "signal_received",
+      "title": "Sinyal baru",
+      "body": "Aya mengirimkan sinyal kepadamu.",
+      "reference": {
+        "type": "signal",
+        "id": "<signal_id>"
+      },
+      "is_read": false,
+      "created_at": "<ISO-8601 timestamp>"
+    },
+    {
+      "id": "<notification_id>",
+      "type": "special_date_reminder",
+      "title": "Tanggal spesial",
+      "body": "Hari ini adalah tanggal spesial kalian.",
+      "reference": null,
+      "is_read": true,
+      "created_at": "<ISO-8601 timestamp>"
+    }
+  ],
+  "meta": {
+    "unread_count": 2,
+    "next_cursor": "<next_cursor>",
+    "has_more": true
+  }
+}
+```
+
+Field `reference` bersifat nullable. Apabila tersedia, aplikasi dapat menggunakannya untuk membuka halaman resource terkait setelah melakukan validasi akses.
+
+### 7.4 Unread Count
+
+**Request:**
+
+`GET /api/v1/ours/notifications/unread-count`
+
+**Response:**
+
+```json
+{
+  "data": {
+    "unread_count": 3
+  }
+}
+```
+
+Ketentuan:
+
+- Jumlah dihitung berdasarkan `recipient_role` session aktif.
+- Hanya notifikasi dengan `read_at = NULL` yang dihitung.
+- Notifikasi yang telah dibaca tidak dihitung.
+- Notifikasi yang kedaluwarsa tetap dihitung jika belum dibaca.
+- Jumlah berasal dari data server, bukan sekadar penghitung lokal aplikasi.
+
+Endpoint Home juga dapat menyertakan `unread_count` untuk mengurangi request awal.
+
+### 7.5 Notification Detail
+
+**Request:**
+
+`GET /api/v1/ours/notifications/{notification_id}`
+
+Mengambil detail notifikasi yang dimiliki role aktif.
+
+Backend harus memeriksa `recipient_role`. Notifikasi yang tidak dimiliki role aktif tidak boleh diakses.
+
+**Response:**
+
+```json
+{
+  "data": {
+    "id": "<notification_id>",
+    "type": "signal_expired",
+    "title": "Sinyal telah kedaluwarsa",
+    "body": "Sinyal dari Sakha telah kedaluwarsa.",
+    "reference": {
+      "type": "signal",
+      "id": "<signal_id>"
+    },
+    "is_read": false,
+    "created_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+### 7.6 Mark as Read
+
+**Request:**
+
+`PATCH /api/v1/ours/notifications/{notification_id}/read`
+
+Request body tidak memerlukan `recipient_role` karena role ditentukan melalui session.
+
+**Response:**
+
+```json
+{
+  "data": {
+    "id": "<notification_id>",
+    "is_read": true,
+    "read_at": "<ISO-8601 timestamp>",
+    "unread_count": 2
+  }
+}
+```
+
+Ketentuan:
+
+- Hanya role pemilik notifikasi yang dapat menandainya sebagai dibaca.
+- Operasi harus idempotent.
+- Jika notifikasi sudah dibaca, request tetap dapat mengembalikan status berhasil.
+- `read_at` tidak perlu diubah kembali apabila notifikasi telah dibaca sebelumnya.
+- Status baca berlaku pada tingkat role, bukan per perangkat.
+- Perangkat lain yang menggunakan role sama harus melihat status baca terbaru ketika melakukan sinkronisasi.
+
+### 7.7 Mark All as Read
+
+**Request:**
+
+`POST /api/v1/ours/notifications/read-all`
+
+Backend menandai seluruh notifikasi belum dibaca milik role aktif sebagai telah dibaca.
+
+**Response:**
+
+```json
+{
+  "data": {
+    "updated_count": 3,
+    "unread_count": 0
+  }
+}
+```
+
+Ketentuan:
+
+- Hanya notifikasi milik role aktif yang diperbarui.
+- Notifikasi tetap disimpan sebagai riwayat.
+- Operasi harus aman apabila dipanggil lebih dari satu kali.
+
+### 7.8 Notification Types
+
+Jenis notifikasi menggunakan identifier yang konsisten.
+
+Jenis awal:
+
+| Type | Sumber | Keterangan |
+|---|---|---|
+| `signal_received` | Signals | Ada sinyal baru dari role lain. |
+| `signal_expired` | Signals | Signals telah kedaluwarsa. |
+| `special_date_reminder` | Reminder | Pengingat tanggal spesial. |
+| `system_notice` | System | Pemberitahuan sistem. |
+
+Jenis notifikasi baru dapat ditambahkan sesuai perkembangan fitur Ours tanpa mengubah struktur dasar Notification Center.
+
+### 7.9 Push Notification Registration
+
+FCM token harus didaftarkan atau diperbarui pada backend.
+
+Endpoint:
+
+`PUT /api/v1/ours/devices/current/push-token`
+
+**Request:**
+
+```json
+{
+  "token": "<fcm_registration_token>",
+  "platform": "android"
+}
+```
+
+**Response:**
+
+```json
+{
+  "data": {
+    "registered": true
+  }
+}
+```
+
+Ketentuan:
+
+- Token terikat pada perangkat yang sedang terautentikasi.
+- Token FCM dapat berubah dan harus diperbarui ketika aplikasi menerima token baru.
+- Backend menonaktifkan token yang dinyatakan invalid oleh FCM.
+- Token tidak boleh ditampilkan ke pengguna.
+- Token tidak boleh dicatat pada log umum.
+- Perangkat revoked tidak boleh mendaftarkan atau menggunakan token untuk pengiriman berikutnya.
+
+### 7.10 Push Notification Delivery
+
+Alur umum:
+
+1. Fitur menghasilkan event.
+2. Backend memvalidasi event dan role penerima.
+3. Backend membuat record `notifications`.
+4. Backend membuat pekerjaan pengiriman push sesuai kebijakan fitur.
+5. Worker mengirim push melalui FCM.
+6. Backend mencatat hasil delivery.
+7. Jika terjadi error sementara, worker menjadwalkan retry sesuai kebijakan fitur.
+
+Ketentuan:
+
+- Kegagalan FCM tidak menghapus notifikasi internal.
+- Push bukan bukti bahwa notifikasi telah ditampilkan atau dibaca.
+- Setiap fitur dapat memiliki kebijakan target perangkat sendiri.
+- Kebijakan primary device Signals tidak otomatis berlaku untuk semua fitur.
+- Notifikasi tanggal spesial dan fitur mendatang dapat menggunakan Notification Center yang sama.
+- Pengiriman push harus mendukung idempotency.
+
+### 7.11 Realtime Synchronization
+
+Perubahan Notification Center dapat disinkronkan menggunakan mekanisme realtime Ours apabila koneksi tersedia.
+
+Contoh event:
+
+- `notification.created`
+- `notification.read`
+- `notification.unread_count.updated`
+
+Contoh payload event:
+
+```json
+{
+  "event": "notification.created",
+  "data": {
+    "notification_id": "<notification_id>",
+    "type": "signal_received",
+    "recipient_role": "aya",
+    "created_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+Ketentuan:
+
+- Event realtime hanya dikirim kepada koneksi yang terautentikasi untuk role penerima.
+- Event tidak menggantikan record Notification Center.
+- Jika koneksi realtime terputus, aplikasi mengambil ulang data melalui REST API.
+- Aplikasi tidak boleh menganggap event realtime sebagai satu-satunya sumber kebenaran.
+- Event tidak boleh memuat isi resource privat yang tidak diperlukan.
+
+### 7.12 UI Responsibilities
+
+API hanya menyediakan data, status, dan event yang diperlukan aplikasi.
+
+Perilaku UI berikut merupakan tanggung jawab Android:
+
+- Ikon notifikasi berbentuk lonceng.
+- Badge angka rounded pada ikon Home.
+- Animasi lonceng seperti berbunyi ketika notifikasi baru diterima.
+- Shared-element transition dari ikon notifikasi ke halaman Notification Center.
+- Animasi listing yang smooth ketika daftar notifikasi ditampilkan.
+- Penanda visual untuk status unread dan read.
+- Pembaruan badge setelah notifikasi dibaca.
+- Navigasi ke resource terkait apabila `reference` tersedia.
+
+Animasi tidak dijalankan oleh backend dan tidak menjadi bagian dari payload API.
+
+## 8. Our Chats
+
+### 8.1 Overview
+
 Our Chats menyimpan arsip percakapan WhatsApp yang diimpor, bukan menyediakan layanan realtime messaging.
 
-Sumber data yang didukung:
+Sumber data:
 
-1. Import arsip WhatsApp dalam format TXT.
-2. Input salinan chat yang ditempelkan langsung oleh pengguna.
+1. Import arsip WhatsApp format TXT.
+2. Input salinan chat yang ditempel langsung oleh pengguna.
 
 Ketentuan:
 
 - Parsing dilakukan di backend.
 - Setiap pesan individual disimpan sebagai satu record PostgreSQL.
-- Media disimpan di object storage MinIO.
+- Media disimpan di MinIO.
 - Proses import harus idempotent.
-- Import awal berfokus pada pesan teks dan placeholder untuk attachment yang belum didukung.
-- Pengirim pesan harus dipetakan ke username WhatsApp milik Aya atau Sakha sebelum data dikirim.
+- Pengirim pesan harus dipetakan ke username WhatsApp Aya atau Sakha sebelum import dikirim.
 
-### 7.2 Import Limits
+### 8.2 Import Limits
 
 | Jenis | Batas |
 |---|---:|
 | Arsip TXT | 10 MB |
 | Attachment/media individual | 50 MB |
 
-Attachment merupakan file yang berkaitan dengan pesan, misalnya gambar, video, audio, dokumen, dan jenis media lain yang didukung.
-
-### 7.3 Chats Endpoints
+### 8.3 Chats Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `https://api.skaya.id/api/v1/ours/chats` | Mengambil daftar percakapan. |
-| GET | `https://api.skaya.id/api/v1/ours/chats/{chat_id}` | Mengambil detail percakapan. |
-| GET | `https://api.skaya.id/api/v1/ours/chats/{chat_id}/messages` | Mengambil pesan dalam percakapan. |
-| POST | `https://api.skaya.id/api/v1/ours/chats/imports` | Mengirim arsip atau salinan chat untuk diproses. |
-| GET | `https://api.skaya.id/api/v1/ours/chats/imports/{import_id}` | Mengambil status import. |
+| GET | `/chats` | Mengambil daftar percakapan. |
+| GET | `/chats/{chat_id}` | Mengambil detail percakapan. |
+| GET | `/chats/{chat_id}/messages` | Mengambil pesan. |
+| POST | `/chats/imports` | Mengirim arsip atau salinan chat. |
+| GET | `/chats/imports/{import_id}` | Mengambil status import. |
 
-### 7.4 Sender Username Mapping
+### 8.4 Sender Username Mapping
 
-**Confirmed:** Sebelum mengirim arsip atau salinan chat, pengguna wajib mengisi pemetaan username WhatsApp.
-
-Field yang diperlukan:
+Sebelum mengirim arsip atau salinan chat, pengguna wajib mengisi:
 
 | Field | Keterangan |
 |---|---|
-| `aya_username` | Username atau nama pengirim WhatsApp yang mewakili Aya di dalam arsip. |
-| `sakha_username` | Username atau nama pengirim WhatsApp yang mewakili Sakha di dalam arsip. |
-
-Kedua field wajib diisi sebelum proses import dikirim.
+| `aya_username` | Nama pengirim WhatsApp yang mewakili Aya. |
+| `sakha_username` | Nama pengirim WhatsApp yang mewakili Sakha. |
 
 Contoh:
 
-    {
-      "aya_username": "Aya",
-      "sakha_username": "Saka"
-    }
-
-Backend menggunakan pemetaan tersebut untuk mengenali pengirim setiap pesan.
+```json
+{
+  "aya_username": "Aya",
+  "sakha_username": "Saka"
+}
+```
 
 Ketentuan:
 
-- Nilai harus sesuai dengan nama atau identitas pengirim yang muncul pada arsip.
-- Pemetaan harus dilakukan secara eksplisit oleh pengguna.
-- Backend tidak boleh menebak identitas pengirim hanya berdasarkan urutan pesan.
-- Pesan dari pengirim yang tidak cocok dengan pemetaan harus ditandai sebagai pengirim yang belum dikenali atau diproses sesuai kebijakan validasi import.
-- Pemetaan username merupakan metadata import dan tidak otomatis menjadi identitas akun Ours.
+- Kedua field wajib diisi.
+- Nilai harus sesuai nama pengirim pada arsip.
+- Pemetaan harus eksplisit.
+- Backend tidak boleh menebak identitas pengirim berdasarkan urutan pesan.
+- Pengirim yang tidak cocok dengan pemetaan tidak boleh otomatis dianggap sebagai Aya atau Sakha.
+- Pemetaan username merupakan metadata import, bukan identitas akun Ours.
 
-### 7.5 Import Source Types
-
-Endpoint import mendukung dua jenis sumber:
+### 8.5 Import Source Types
 
 | `source_type` | Keterangan |
 |---|---|
-| `file` | Arsip WhatsApp TXT yang diunggah. |
-| `text` | Salinan chat yang ditempelkan langsung oleh pengguna. |
+| `file` | Arsip WhatsApp TXT. |
+| `text` | Salinan chat yang ditempelkan pengguna. |
 
-Keduanya menggunakan proses parsing backend yang sama agar struktur hasil import konsisten.
+Keduanya menggunakan proses parsing backend yang sama.
 
-### 7.6 Import TXT Request
+### 8.6 Import TXT Request
 
-**Endpoint:**
-
-`POST https://api.skaya.id/api/v1/ours/chats/imports`
+`POST /api/v1/ours/chats/imports`
 
 Request menggunakan `multipart/form-data`.
 
-Contoh field:
-
 | Field | Tipe | Wajib | Keterangan |
 |---|---|---|---|
-| `source_type` | String | Ya | Nilai `file`. |
-| `file` | File | Ya | Arsip TXT WhatsApp. |
-| `aya_username` | String | Ya | Identitas pengirim Aya pada arsip. |
-| `sakha_username` | String | Ya | Identitas pengirim Sakha pada arsip. |
-| `conversation_name` | String | Tidak | Nama percakapan jika tersedia. |
+| `source_type` | String | Ya | `file`. |
+| `file` | File | Ya | Arsip TXT. |
+| `aya_username` | String | Ya | Identitas pengirim Aya. |
+| `sakha_username` | String | Ya | Identitas pengirim Sakha. |
+| `conversation_name` | String | Tidak | Nama percakapan. |
 | `metadata` | JSON | Tidak | Metadata tambahan. |
 
-Batas ukuran arsip adalah 10 MB.
+### 8.7 Pasted Chat Request
 
-### 7.7 Pasted Chat Request
+`POST /api/v1/ours/chats/imports`
 
-**Endpoint:**
+Request menggunakan JSON.
 
-`POST https://api.skaya.id/api/v1/ours/chats/imports`
+```json
+{
+  "source_type": "text",
+  "chat_text": "12/12/2026, 10:00 - Saka: Halo Aya\n12/12/2026, 10:01 - Aya: Halo!",
+  "aya_username": "Aya",
+  "sakha_username": "Saka",
+  "conversation_name": "WhatsApp Chat"
+}
+```
 
-Request menggunakan `application/json`.
-
-Contoh:
-
-    {
-      "source_type": "text",
-      "chat_text": "12/12/2026, 10:00 - Saka: Halo Aya\n12/12/2026, 10:01 - Aya: Halo!",
-      "aya_username": "Aya",
-      "sakha_username": "Saka",
-      "conversation_name": "WhatsApp Chat"
-    }
-
-`chat_text` berisi salinan percakapan yang ditempelkan pengguna.
-
-Kedua username wajib diberikan agar backend dapat memetakan pengirim dengan benar.
-
-### 7.8 Server-side Parsing
-
-**Confirmed:** Seluruh proses parsing dilakukan di server, bukan di aplikasi Android.
+### 8.8 Server-side Parsing
 
 Alur:
 
-1. Pengguna memilih import file atau input salinan chat.
-2. Pengguna mengisi `aya_username` dan `sakha_username`.
-3. Aplikasi mengirim sumber chat dan pemetaan username ke backend.
+1. Pengguna memilih import file atau input teks.
+2. Pengguna mengisi kedua username.
+3. Aplikasi mengirim sumber dan pemetaan username.
 4. Backend memvalidasi format, ukuran, dan metadata.
-5. Backend memecah isi percakapan menjadi pesan individual.
-6. Backend mengidentifikasi pengirim setiap pesan.
-7. Backend memetakan pengirim kepada role Aya atau Sakha.
-8. Backend melakukan normalisasi timestamp, konten, dan metadata pesan.
+5. Backend memecah percakapan menjadi pesan individual.
+6. Backend mengidentifikasi pengirim.
+7. Backend memetakan pengirim kepada role.
+8. Backend menormalisasi timestamp, konten, dan metadata.
 9. Backend memeriksa duplikasi.
-10. Backend menyimpan setiap pesan individual sebagai satu record PostgreSQL.
+10. Backend menyimpan pesan.
 11. Backend menyimpan attachment yang didukung ke MinIO.
-12. Backend menyediakan status dan hasil import kepada aplikasi.
+12. Backend menyediakan status dan hasil import.
 
-Aplikasi Android tidak bertanggung jawab memecah arsip menjadi record pesan.
+### 8.9 Message Record
 
-### 7.9 Message Record Structure
+Contoh representasi:
 
-Setiap pesan individual disimpan sebagai record tersendiri.
+```json
+{
+  "message_id": "<message_id>",
+  "chat_id": "<chat_id>",
+  "sender_role": "sakha",
+  "sender_username": "Saka",
+  "content": "Halo Aya",
+  "message_type": "text",
+  "sent_at": "2026-12-12T10:00:00+07:00",
+  "is_starred": false,
+  "metadata": {}
+}
+```
 
-Contoh representasi konseptual:
+Satu pesan yang berhasil diparsing menjadi satu record tersendiri.
 
-    {
-      "message_id": "<message_id>",
-      "chat_id": "<chat_id>",
-      "sender_role": "sakha",
-      "sender_username": "Saka",
-      "content": "Halo Aya",
-      "message_type": "text",
-      "sent_at": "2026-12-12T10:00:00+07:00",
-      "is_starred": false,
-      "metadata": {}
-    }
-
-Satu baris pesan dalam arsip yang berhasil diparsing menjadi satu record pesan.
-
-Record pesan menjadi dasar untuk fitur lanjutan, termasuk:
-
-- Membintangi pesan.
-- Mengambil pesan yang dibintangi.
-- Pencarian pesan.
-- Filter berdasarkan pengirim.
-- Pengelompokan pesan berdasarkan percakapan.
-- Penambahan metadata pesan.
-
-### 7.10 Duplicate Detection
+### 8.10 Duplicate Detection
 
 Proses import menggunakan pemeriksaan duplikasi pada tingkat arsip dan pesan.
 
 Strategi:
 
-- SHA-256 untuk mengenali arsip yang identik.
-- Identitas pesan deterministik untuk mendeteksi pesan yang sudah pernah diimpor.
-- Unique constraint pada penyimpanan pesan untuk mencegah duplikasi akibat request berulang.
+- SHA-256 untuk mengenali arsip identik.
+- Identitas pesan deterministik untuk mengenali pesan yang sudah pernah diimpor.
+- Unique constraint untuk mencegah duplikasi akibat request berulang.
 
 Hash arsip saja tidak cukup untuk menjamin deduplikasi karena dua file export dapat berbeda secara biner meskipun berisi pesan yang sama.
 
-Identitas pesan dapat mempertimbangkan kombinasi:
-
-- Konteks percakapan.
-- Timestamp.
-- Pengirim.
-- Konten pesan.
-- Atribut sumber lain yang relevan.
-
-Detail algoritma pembentukan identitas pesan ditetapkan pada implementasi data model.
-
-### 7.11 Import Status
-
-Status import:
+### 8.11 Import Status
 
 | Status | Keterangan |
 |---|---|
 | `queued` | Menunggu diproses. |
 | `processing` | Sedang diproses. |
 | `completed` | Seluruh proses berhasil. |
-| `completed_with_errors` | Proses selesai dengan sebagian item gagal atau dilewati. |
-| `failed` | Proses gagal secara keseluruhan. |
+| `completed_with_errors` | Selesai dengan sebagian item gagal atau dilewati. |
+| `failed` | Gagal secara keseluruhan. |
 
-### 7.12 Import Result
+### 8.12 Import Result
 
-Contoh response awal:
+Response awal:
 
-    {
-      "data": {
-        "import_id": "<import_id>",
-        "status": "queued"
+```json
+{
+  "data": {
+    "import_id": "<import_id>",
+    "status": "queued"
+  }
+}
+```
+
+Status import diperiksa melalui:
+
+`GET /api/v1/ours/chats/imports/{import_id}`
+
+Contoh:
+
+```json
+{
+  "data": {
+    "import_id": "<import_id>",
+    "status": "completed_with_errors",
+    "summary": {
+      "total": 1200,
+      "inserted": 1100,
+      "duplicates": 80,
+      "skipped": 15,
+      "failed": 5
+    },
+    "errors": [
+      {
+        "item": 15,
+        "code": "UNSUPPORTED_ATTACHMENT",
+        "message": "Attachment type is not supported."
       }
-    }
-
-Status import dapat diperiksa melalui:
-
-`GET https://api.skaya.id/api/v1/ours/chats/imports/{import_id}`
-
-Contoh hasil:
-
-    {
-      "data": {
-        "import_id": "<import_id>",
-        "status": "completed_with_errors",
-        "summary": {
-          "total": 1200,
-          "inserted": 1100,
-          "duplicates": 80,
-          "skipped": 15,
-          "failed": 5
-        },
-        "errors": [
-          {
-            "item": 15,
-            "code": "UNSUPPORTED_ATTACHMENT",
-            "message": "Attachment type is not supported."
-          }
-        ]
-      }
-    }
+    ]
+  }
+}
+```
 
 Detail internal parser, query database, dan stack trace tidak boleh dikirim kepada klien.
 
-### 7.13 Message Pagination
+### 8.13 Message Pagination
 
 Tampilan awal mengambil 50 pesan terbaru.
 
-Ketika pengguna menggulir ke atas dan mendekati sekitar setengah area data yang sudah dimuat, aplikasi mengambil 50 pesan yang lebih lama.
+Ketika pengguna menggulir ke atas dan mendekati sekitar setengah area data yang telah dimuat, aplikasi mengambil 50 pesan yang lebih lama.
+
+Request:
+
+`GET /api/v1/ours/chats/{chat_id}/messages?limit=50&before=<cursor>`
 
 Ketentuan:
 
-- Pengambilan berikutnya menggunakan cursor pagination.
-- Pesan yang lebih lama dimuat secara bertahap.
-- Posisi scroll pengguna harus dipertahankan agar tampilan tidak meloncat.
-- Data yang sudah dimuat tidak perlu diminta ulang selama masih tersedia di cache aplikasi.
-- API menyediakan urutan data yang konsisten agar klien dapat menampilkan percakapan secara kronologis.
+- Cursor pagination.
+- Urutan data konsisten.
+- Posisi scroll dipertahankan.
+- Data yang sudah dimuat dapat digunakan dari cache selama masih valid.
 
-**Request:**
+### 8.14 Starred Messages
 
-`GET https://api.skaya.id/api/v1/ours/chats/{chat_id}/messages?limit=50&before=<cursor>`
+Setiap record pesan memiliki `is_starred`, dengan nilai awal `false`.
 
-### 7.14 Starred Messages
+Status dapat diperbarui melalui endpoint pesan ketika fitur membintangi pesan diimplementasikan.
 
-Struktur penyimpanan pesan harus mendukung fitur membintangi pesan.
+### 8.15 Realtime Messaging
 
-Setiap record pesan memiliki status:
+Our Chats bukan layanan realtime messaging. Import arsip dan pembacaan pesan dilakukan melalui REST API.
 
-`is_starred`
+## 9. Signals
 
-Nilai awal:
-
-`false`
-
-Status tersebut dapat diperbarui melalui endpoint pesan ketika fitur membintangi pesan diimplementasikan.
-
-Fitur dan endpoint khusus starred messages dapat ditambahkan tanpa mengubah konsep dasar satu pesan sebagai satu record.
-
-### 7.15 Realtime Messaging
-
-Our Chats bukan layanan realtime messaging.
-
-Import arsip dan pembacaan pesan dilakukan melalui REST API.
-
-## 8. Signals
-
-### 8.1 Overview
+### 9.1 Overview
 
 Signals merupakan mekanisme pengiriman sinyal kepada role tertentu.
 
-Routing perangkat menggunakan `owner_role`, bukan active role.
+Routing perangkat menggunakan `owner_role` dan `is_primary`, bukan active role.
 
-Apabila terdapat beberapa perangkat aktif dengan `owner_role` yang sesuai, seluruh perangkat aktif tersebut menjadi target pengiriman.
-
-### 8.2 Signals Endpoints
-
-| Method | Endpoint | Fungsi |
-|---|---|---|
-| POST | `https://api.skaya.id/api/v1/ours/signals` | Mengirim Signal kepada role tujuan. |
-| GET | `https://api.skaya.id/api/v1/ours/signals` | Mengambil daftar Signals. |
-| GET | `https://api.skaya.id/api/v1/ours/signals/{signal_id}` | Mengambil detail Signal. |
-| POST | `https://api.skaya.id/api/v1/ours/signals/{signal_id}/seen` | Menandai Signal telah dilihat. |
-
-### 8.3 Send Signal Request
-
-**Request:**
-
-`POST https://api.skaya.id/api/v1/ours/signals`
-
-    {
-      "target_role": "aya",
-      "type": "<signal_type>",
-      "payload": {}
-    }
-
-`type` dan struktur `payload` disesuaikan berdasarkan jenis Signal yang didukung.
-
-Detail payload dapat disempurnakan setelah pengujian UI aplikasi pada dua perangkat.
-
-### 8.4 Routing
-
-Backend menentukan target berdasarkan `target_role` dan `owner_role` perangkat.
+**Confirmed: hanya primary device aktif milik `target_role` yang menjadi target pengiriman Signals.**
 
 Ketentuan:
 
-- Semua perangkat aktif dengan `owner_role` yang sesuai menjadi target.
-- Active role tidak mengubah tujuan routing.
-- Perangkat yang direvoke tidak boleh menerima Signal.
-- Push notification dikirim melalui FCM.
+- Setiap role memiliki satu primary device aktif.
+- Perangkat secondary tidak menerima push Signals.
+- Jika primary device tidak tersedia, pembuatan Signals ditolak.
+- Backend tidak boleh otomatis mengalihkan pengiriman ke perangkat secondary.
+- Setiap Signals memiliki masa aktif 24 jam.
+- Status Signals adalah `active`, `seen`, dan `expired`.
 
-### 8.5 Push Notification
+### 9.2 Signals Endpoints
 
-Payload push harus bersifat netral, misalnya:
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| POST | `/signals` | Mengirim Signal kepada role tujuan. |
+| GET | `/signals` | Mengambil daftar Signals untuk role aktif. |
+| GET | `/signals/{signal_id}` | Mengambil detail Signal. |
+| POST | `/signals/{signal_id}/seen` | Menandai Signal telah dilihat. |
+
+Tidak tersedia endpoint untuk menghapus atau mengarsipkan Signals secara manual.
+
+### 9.3 Signal Types and Payload
+
+`type` menggunakan identifier yang ditetapkan backend. Klien hanya boleh mengirim jenis Signals yang telah didukung.
+
+Jenis awal:
+
+| Type | Keterangan | Payload |
+|---|---|---|
+| `simple` | Sinyal sederhana tanpa data tambahan. | `{}` |
+| `preset` | Sinyal dengan preset yang telah disediakan aplikasi. | `preset_id` |
+| `custom` | Sinyal dengan pesan pendek yang telah divalidasi. | `message` |
+
+Struktur payload:
+
+**Simple**
+
+```json
+{
+  "type": "simple",
+  "payload": {}
+}
+```
+
+**Preset**
+
+```json
+{
+  "type": "preset",
+  "payload": {
+    "preset_id": "miss_you"
+  }
+}
+```
+
+**Custom**
+
+```json
+{
+  "type": "custom",
+  "payload": {
+    "message": "Aku sedang memikirkanmu."
+  }
+}
+```
+
+Ketentuan:
+
+- Backend memvalidasi `type` dan struktur payload.
+- `preset_id` harus berasal dari daftar preset yang diizinkan.
+- `message` memiliki batas panjang dan validasi konten yang ditentukan backend.
+- Payload tidak boleh berisi token, credential, atau informasi sensitif yang tidak diperlukan.
+- Klien tidak dapat mengatur `created_by_role` secara bebas.
+- `created_by_role` diambil dari role session terautentikasi.
+
+Jenis dan preset tambahan dapat dikembangkan tanpa mengubah mekanisme dasar Signals.
+
+### 9.4 Send Signal Request
+
+`POST /api/v1/ours/signals`
+
+Contoh:
+
+```json
+{
+  "target_role": "aya",
+  "type": "preset",
+  "payload": {
+    "preset_id": "miss_you"
+  }
+}
+```
+
+Backend melakukan validasi:
+
+1. Memeriksa session dan role pengirim.
+2. Memastikan `target_role` berbeda dari role pengirim.
+3. Memvalidasi jenis dan payload Signals.
+4. Mencari primary device aktif dengan `owner_role` yang sama dengan `target_role`.
+5. Memastikan primary device memiliki token FCM aktif.
+6. Jika primary device tidak tersedia, request ditolak.
+7. Jika valid, backend membuat record Signals.
+8. Backend membuat delivery record untuk primary device.
+9. Backend membuat notifikasi `signal_received` untuk role penerima.
+10. Backend menjadwalkan pengiriman push notification.
+
+Pengecekan primary device dan pembuatan Signals harus dilakukan secara konsisten agar tidak terjadi kondisi ketika Signals dibuat tanpa target delivery yang valid.
+
+**Contoh response:**
+
+```json
+{
+  "data": {
+    "signal_id": "<signal_id>",
+    "created_by_role": "sakha",
+    "target_role": "aya",
+    "type": "preset",
+    "status": "active",
+    "created_at": "<ISO-8601 timestamp>",
+    "expires_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+### 9.5 Primary Device Routing
+
+Backend memilih target menggunakan:
+
+- `owner_role = target_role`
+- `is_primary = true`
+- `status = active`
+
+Ketentuan:
+
+- Hanya satu perangkat utama yang ditargetkan.
+- Perangkat secondary tidak menjadi target.
+- Active role perangkat tidak memengaruhi routing.
+- Perangkat revoked tidak boleh menerima Signal.
+- Perubahan primary device setelah Signals dibuat tidak mengubah target delivery Signals tersebut.
+- Jika primary device dicabut setelah Signals dibuat, delivery yang sudah ada tidak otomatis dialihkan ke perangkat lain.
+
+Jika tidak ada primary device aktif saat request dibuat, backend mengembalikan error:
+
+```json
+{
+  "error": {
+    "code": "SIGNAL_PRIMARY_DEVICE_UNAVAILABLE",
+    "message": "Perangkat utama penerima tidak tersedia.",
+    "details": null,
+    "request_id": "<request_id>"
+  }
+}
+```
+
+HTTP status yang disarankan: `409 Conflict`.
+
+Tidak ada record Signals yang dibuat pada kondisi tersebut.
+
+### 9.6 Signal Expiry
+
+Setiap Signals berlaku selama 24 jam sejak `created_at`.
+
+`expires_at` dihitung oleh backend:
+
+`expires_at = created_at + 24 hours`
+
+Ketentuan:
+
+- Klien tidak menentukan masa berlaku.
+- Backend menjadi sumber kebenaran expiry.
+- Setelah melewati `expires_at`, Signals dianggap kedaluwarsa.
+- Worker memperbarui status menjadi `expired`.
+- Signals yang sudah kedaluwarsa tidak dapat dilihat sebagai Signals aktif.
+- Record Signals tetap dipertahankan sebagai riwayat.
+- Status `expired` tidak dapat dikembalikan menjadi `active` atau `seen`.
+- Operasi baca juga harus memeriksa `expires_at`, bukan hanya menunggu worker.
+
+### 9.7 Signal Seen
+
+**Request:**
+
+`POST /api/v1/ours/signals/{signal_id}/seen`
+
+Backend memastikan:
+
+- Signal tersedia untuk role aktif.
+- Role aktif merupakan `target_role`.
+- Signals belum kedaluwarsa.
+- Status Signals masih memungkinkan ditandai sebagai `seen`.
+
+**Response:**
+
+```json
+{
+  "data": {
+    "signal_id": "<signal_id>",
+    "status": "seen",
+    "seen_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+Ketentuan:
+
+- Status `seen` berlaku pada tingkat role.
+- Perangkat lain dengan session role penerima yang sama akan melihat status `seen`.
+- Status delivery FCM tidak menentukan status `seen`.
+- Jika Signals sudah melewati expiry, backend harus memperlakukannya sebagai `expired`, bukan `seen`.
+
+### 9.8 Signal Delivery and Retry
+
+Setiap Signals memiliki satu delivery record untuk primary device tujuan.
+
+Status delivery:
+
+- `pending`
+- `accepted`
+- `failed`
+
+FCM menerima permintaan pengiriman bukan bukti bahwa pengguna telah melihat notifikasi.
+
+Batas retry adalah lima percobaan keseluruhan:
+
+| Percobaan | Jadwal |
+|---|---|
+| 1 | Segera setelah Signals dibuat. |
+| 2 | 30 detik setelah kegagalan sebelumnya. |
+| 3 | 2 menit setelah kegagalan sebelumnya. |
+| 4 | 5 menit setelah kegagalan sebelumnya. |
+| 5 | 10 menit setelah kegagalan sebelumnya. |
+
+Ketentuan:
+
+- Percobaan awal dihitung sebagai percobaan pertama.
+- Retry hanya dilakukan untuk error sementara.
+- Error permanen seperti token FCM invalid tidak dicoba ulang.
+- Token invalid harus dinonaktifkan.
+- Retry memperbarui delivery record yang sama.
+- Retry dihentikan setelah Signals kedaluwarsa.
+- Satu kegagalan tidak boleh menghentikan delivery Signals lain.
+- Worker harus aman terhadap proses berulang dan restart.
+
+### 9.9 Push Notification Payload
+
+Push notification Signals menggunakan body netral:
 
 `Ada sinyal baru.`
 
-Detail isi Signal diambil melalui API setelah klien melakukan otorisasi.
+Contoh payload data:
 
-### 8.6 Delivery and Seen Status
+```json
+{
+  "notification_id": "<notification_id>",
+  "resource_type": "signal",
+  "resource_id": "<signal_id>",
+  "event": "signal_received"
+}
+```
 
-Status terkirim dan status dilihat harus dibedakan.
+Payload FCM tidak boleh membawa isi privat Signals yang tidak diperlukan.
 
-Penerimaan pesan oleh FCM bukan bukti bahwa pengguna telah melihat notifikasi.
+Aplikasi mengambil detail Signals melalui API setelah melakukan autentikasi dan otorisasi.
 
-Backend harus mencatat status delivery dan seen secara terpisah sesuai kemampuan sistem.
+### 9.10 Notification Center Integration
 
-## 9. Whereabouts
+Saat Signals dibuat, backend membuat satu notifikasi `signal_received` untuk `target_role`.
 
-### 9.1 Overview
+Saat Signals kedaluwarsa, backend membuat dua notifikasi `signal_expired`:
+
+1. Untuk `created_by_role`.
+2. Untuk `target_role`.
+
+Contoh jika Sakha mengirim Signals kepada Aya:
+
+**Notification Center Sakha**
+
+`Sinyal yang kamu kirim kepada Aya telah kedaluwarsa.`
+
+**Notification Center Aya**
+
+`Sinyal dari Sakha telah kedaluwarsa.`
+
+Ketentuan:
+
+- Identitas pengirim ditentukan berdasarkan `created_by_role`.
+- Backend tidak boleh menebak identitas pengirim berdasarkan isi pesan.
+- Kedua notifikasi harus dibuat satu kali untuk masing-masing role.
+- Proses expiry harus idempotent.
+- Kegagalan push expiry tidak boleh membatalkan notifikasi internal.
+- Kedua notifikasi tetap menjadi riwayat Notification Center.
+
+### 9.11 Worker Responsibilities
+
+Worker menangani:
+
+- Pemeriksaan Signals yang melewati `expires_at`.
+- Perubahan status Signals menjadi `expired`.
+- Pembuatan notifikasi expiry untuk kedua role.
+- Pengiriman awal push Signals.
+- Retry delivery yang memenuhi syarat.
+- Penghentian retry setelah expiry.
+
+Worker menggunakan waktu dan status database sebagai sumber kebenaran.
+
+Pekerjaan harus menggunakan mekanisme claim/locking dan idempotency agar beberapa worker tidak memproses event yang sama secara bersamaan.
+
+Detail implementasi worker tidak mengubah kontrak API di atas.
+
+## 10. Whereabouts
+
+### 10.1 Overview
 
 Whereabouts menyediakan fitur permintaan dan pemantauan lokasi perangkat.
 
@@ -914,43 +1361,37 @@ Karakteristik:
 
 - Tracking bersifat on-demand.
 - Perangkat target ditentukan berdasarkan `owner_role`.
-- Jika hanya ada satu perangkat aktif untuk role target, perangkat dapat dipilih otomatis.
-- Jika terdapat beberapa perangkat, peminta memilih perangkat yang diinginkan.
+- Jika hanya ada satu perangkat aktif pada role tujuan, perangkat dapat dipilih otomatis.
+- Jika terdapat beberapa perangkat, peminta memilih perangkat.
 - GPS atau fused location menjadi sumber lokasi utama.
-- IP fallback dapat digunakan sebagai estimasi berakurasi rendah ketika lokasi perangkat tidak tersedia.
-- Jika target offline, backend tidak dapat memperoleh lokasi baru dari perangkat tersebut.
+- IP fallback dapat digunakan sebagai estimasi berakurasi rendah.
+- Jika target offline, backend tidak dapat memperoleh lokasi baru.
 
-### 9.2 Device Selection
+### 10.2 Device Selection
 
-Pemilihan perangkat target tidak menggunakan active role.
+Pemilihan perangkat tidak menggunakan active role.
 
 Backend menggunakan:
 
-- `device_id`.
-- `installation_id`.
-- Metadata perangkat.
-- `owner_role`.
-- Status perangkat dan session.
+- `device_id`
+- `installation_id`
+- Metadata perangkat
+- `owner_role`
+- Status perangkat dan session
 
-Jika terdapat beberapa perangkat dengan `owner_role` yang sama, aplikasi menampilkan informasi pembeda seperti label perangkat dan model.
-
-Contoh:
+Jika terdapat beberapa perangkat dengan `owner_role` yang sama, aplikasi menampilkan informasi pembeda seperti label dan model.
 
 Perangkat Aya yang sedang menggunakan role Sakha tetap memiliki `owner_role = aya`.
 
-Karena itu, perangkat tersebut tidak otomatis menjadi target lokasi Sakha hanya karena active role-nya berubah menjadi Sakha.
-
-### 9.3 Latest Location
+### 10.3 Latest Location
 
 Lokasi terbaru disimpan sebagai data lokasi terkini per perangkat.
 
 Pembaruan lokasi tidak otomatis berarti menyimpan riwayat perjalanan.
 
-Data lokasi terbaru dapat diperbarui selama sesi tracking aktif.
+### 10.4 Location History
 
-### 9.4 Location History
-
-Riwayat permanen hanya disimpan apabila pengguna secara eksplisit memilih tindakan UI:
+Riwayat permanen hanya disimpan apabila pengguna secara eksplisit memilih tindakan:
 
 `Simpan lokasi`
 
@@ -959,65 +1400,57 @@ Riwayat terikat pada `saved_by_role`.
 Ketentuan:
 
 - Riwayat hanya dapat dilihat oleh role yang menyimpannya.
-- Backend wajib memvalidasi hak akses role terhadap data.
-- Update dan restore riwayat harus mengikuti otorisasi yang sama.
-- Pembaruan lokasi biasa tidak otomatis masuk ke riwayat permanen.
+- Backend memvalidasi hak akses pada setiap operasi.
+- Update dan restore mengikuti otorisasi yang sama.
+- Pembaruan lokasi biasa tidak otomatis masuk riwayat.
 
-### 9.5 Tracking Update Policy
+### 10.5 Tracking Update Policy
 
 Selama sesi tracking aktif:
 
 - Perangkat mengirim update ketika terjadi perubahan jarak yang bermakna.
-- Update berkala juga dikirim setiap 3–5 detik.
-- Pengiriman tunduk pada batasan Android background execution, konektivitas, dan konsumsi baterai.
+- Update berkala juga ditargetkan setiap 3–5 detik.
+- Pengiriman tunduk pada batasan Android background execution, jaringan, dan baterai.
 
-Interval 3–5 detik merupakan target perilaku produk, bukan jaminan bahwa setiap update pasti diterima backend pada interval tersebut.
+Interval tersebut merupakan target perilaku produk, bukan jaminan setiap update diterima backend pada interval yang sama.
 
 Masa berlaku awal permintaan lokasi selama lima menit bukan batas durasi sesi tracking yang sudah berhasil dimulai.
 
-### 9.6 Whereabouts Endpoints
+### 10.6 Whereabouts Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `https://api.skaya.id/api/v1/ours/whereabouts/requests` | Membuat permintaan lokasi. |
-| GET | `https://api.skaya.id/api/v1/ours/whereabouts/requests/{request_id}` | Mengambil status permintaan lokasi. |
-| POST | `https://api.skaya.id/api/v1/ours/whereabouts/sessions` | Memulai sesi tracking. |
-| GET | `https://api.skaya.id/api/v1/ours/whereabouts/sessions/{session_id}` | Mengambil status sesi tracking. |
-| POST | `https://api.skaya.id/api/v1/ours/whereabouts/sessions/{session_id}/stop` | Menghentikan sesi tracking. |
-| POST | `https://api.skaya.id/api/v1/ours/whereabouts/locations` | Mengirim pembaruan lokasi. |
-| GET | `https://api.skaya.id/api/v1/ours/whereabouts/devices/{device_id}/latest` | Mengambil lokasi terbaru perangkat. |
-| POST | `https://api.skaya.id/api/v1/ours/whereabouts/history` | Menyimpan lokasi ke riwayat secara eksplisit. |
-| GET | `https://api.skaya.id/api/v1/ours/whereabouts/history` | Mengambil riwayat yang diizinkan. |
+| POST | `/whereabouts/requests` | Membuat permintaan lokasi. |
+| GET | `/whereabouts/requests/{request_id}` | Mengambil status permintaan. |
+| POST | `/whereabouts/sessions` | Memulai sesi tracking. |
+| GET | `/whereabouts/sessions/{session_id}` | Mengambil status sesi. |
+| POST | `/whereabouts/sessions/{session_id}/stop` | Menghentikan sesi tracking. |
+| POST | `/whereabouts/locations` | Mengirim update lokasi. |
+| GET | `/whereabouts/devices/{device_id}/latest` | Mengambil lokasi terbaru. |
+| POST | `/whereabouts/history` | Menyimpan lokasi ke riwayat. |
+| GET | `/whereabouts/history` | Mengambil riwayat yang diizinkan. |
 
-### 9.7 Location Payload
+### 10.7 Location Payload
 
-**Request:**
+`POST /api/v1/ours/whereabouts/locations`
 
-`POST https://api.skaya.id/api/v1/ours/whereabouts/locations`
+```json
+{
+  "session_id": "<tracking_session_id>",
+  "latitude": -6.200000,
+  "longitude": 106.816666,
+  "accuracy": 12.5,
+  "altitude": null,
+  "speed": null,
+  "heading": null,
+  "source": "gps",
+  "recorded_at": "<ISO-8601 timestamp>"
+}
+```
 
-    {
-      "session_id": "<tracking_session_id>",
-      "latitude": -6.200000,
-      "longitude": 106.816666,
-      "accuracy": 12.5,
-      "altitude": null,
-      "speed": null,
-      "heading": null,
-      "source": "gps",
-      "recorded_at": "<ISO-8601 timestamp>"
-    }
+`recorded_at` merupakan waktu pengambilan lokasi oleh perangkat. Backend tetap mencatat waktu penerimaan data.
 
-Keterangan:
-
-- `latitude` dan `longitude` merupakan koordinat lokasi.
-- `accuracy` merupakan estimasi akurasi dalam meter.
-- `altitude`, `speed`, dan `heading` bersifat opsional.
-- `source` menunjukkan sumber lokasi, misalnya `gps`, `fused`, atau `ip`.
-- `recorded_at` menunjukkan waktu pengambilan lokasi oleh perangkat.
-
-Backend tetap mencatat waktu penerimaan data.
-
-### 9.8 Location Validation
+### 10.8 Location Validation
 
 Backend harus:
 
@@ -1030,45 +1463,41 @@ Backend harus:
 
 Lifecycle tracking session, expiry, dan penanganan perangkat offline diselesaikan pada implementasi.
 
-## 10. Media Access
+## 11. Media Access
 
-### 10.1 Overview
+### 11.1 Overview
 
 Media disimpan pada private object storage MinIO.
 
 Klien tidak boleh mengakses bucket privat secara langsung.
 
-Seluruh akses media harus melalui backend agar backend dapat melakukan autentikasi dan otorisasi sebelum memberikan file kepada klien.
+Seluruh akses media harus melalui backend agar autentikasi dan otorisasi dapat diperiksa.
 
-### 10.2 Media Endpoints
+### 11.2 Media Endpoints
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `https://api.skaya.id/api/v1/ours/media` | Mengunggah media. |
-| GET | `https://api.skaya.id/api/v1/ours/media/{media_id}` | Mengakses atau melakukan preview media. |
-| GET | `https://api.skaya.id/api/v1/ours/media/{media_id}/download` | Mengunduh media. |
+| POST | `/media` | Mengunggah media. |
+| GET | `/media/{media_id}` | Mengakses atau preview media. |
+| GET | `/media/{media_id}/download` | Mengunduh media. |
 
-### 10.3 Upload
-
-Upload media dilakukan melalui backend.
+### 11.3 Upload
 
 Batas ukuran attachment individual adalah 50 MB.
 
-Backend harus memvalidasi:
+Backend memvalidasi:
 
 - Ukuran file.
-- Ekstensi file.
-- MIME type yang diklaim klien.
+- Ekstensi.
+- MIME type.
 - File signature atau magic bytes.
 - Jenis file yang didukung.
 
 MIME type dari klien tidak boleh menjadi satu-satunya dasar validasi.
 
-File yang rusak, tidak didukung, atau melebihi batas ukuran harus ditolak.
-
 Object key internal tidak boleh menggunakan nama file pengguna sebagai satu-satunya identitas penyimpanan.
 
-### 10.4 Access and Download
+### 11.4 Access and Download
 
 Ketentuan:
 
@@ -1076,41 +1505,35 @@ Ketentuan:
 - Download media diperbolehkan.
 - Media diakses melalui backend.
 - MinIO tidak diekspos langsung kepada klien.
-- URL resource media tidak memiliki masa kedaluwarsa bawaan.
+- URL resource media yang stabil bukan berarti akses publik.
 
-URL resource yang stabil tidak berarti akses publik tanpa batas.
+Setiap request tetap harus melewati autentikasi dan otorisasi backend.
 
-Setiap request akses atau download tetap harus melewati autentikasi dan otorisasi backend. Hak akses dapat dicabut kapan saja sesuai status session, perangkat, dan resource.
+### 11.5 Media Streaming
 
-### 10.5 Media Streaming
-
-Backend dapat melakukan streaming file dari MinIO kepada klien.
+Backend dapat melakukan streaming file dari MinIO.
 
 Ketentuan:
 
-- Backend memvalidasi akses sebelum streaming.
-- Response menggunakan Content-Type yang sesuai.
-- Download dapat menggunakan Content-Disposition.
-- Range request dapat didukung apabila diperlukan untuk media berukuran besar.
-- URL internal MinIO tidak boleh dikirim sebagai URL akses langsung kepada klien.
+- Validasi akses sebelum streaming.
+- Content-Type sesuai file.
+- Content-Disposition untuk download jika diperlukan.
+- Range request dapat didukung.
+- URL internal MinIO tidak boleh dikirim sebagai URL akses langsung.
 
-## 11. App Updates
+## 12. App Updates
 
-### 11.1 Overview
+### 12.1 Overview
 
 Ours menyediakan informasi pembaruan aplikasi Android melalui endpoint HTTPS.
 
-Aplikasi menerima push notification ketika update baru tersedia.
+FCM dapat digunakan untuk memberi tahu aplikasi bahwa pembaruan tersedia. Endpoint update tetap menjadi sumber informasi versi terbaru.
 
-FCM digunakan untuk memberi tahu aplikasi bahwa pembaruan tersedia. Setelah menerima notifikasi, aplikasi memanggil endpoint update untuk mengambil informasi versi terbaru.
+### 12.2 Update Endpoint
 
-FCM bukan sumber utama informasi versi aplikasi.
+`GET /api/v1/ours/app/updates/android`
 
-### 11.2 Update Endpoint
-
-`GET https://api.skaya.id/api/v1/ours/app/updates/android`
-
-Endpoint dapat menyediakan informasi:
+Informasi yang dapat diberikan:
 
 - Versi aplikasi.
 - Version code.
@@ -1118,84 +1541,75 @@ Endpoint dapat menyediakan informasi:
 - Ukuran file.
 - Informasi rilis.
 - URL download.
-- Status apakah pembaruan wajib atau opsional.
+- Status pembaruan wajib atau opsional.
 
-### 11.3 Update Notification Flow
+### 12.3 Update Notification Flow
 
-Alur pembaruan:
-
-1. Backend menerima atau memproses rilis versi baru.
-2. Backend mengirim push notification melalui FCM kepada perangkat yang relevan.
-3. Aplikasi menerima notifikasi pembaruan.
-4. Aplikasi memanggil `GET https://api.skaya.id/api/v1/ours/app/updates/android`.
+1. Backend memproses rilis versi baru.
+2. Backend mengirim push notification kepada perangkat yang relevan.
+3. Aplikasi menerima notifikasi.
+4. Aplikasi memanggil endpoint update.
 5. Backend mengembalikan informasi versi terbaru.
-6. Aplikasi menampilkan informasi pembaruan kepada pengguna.
+6. Aplikasi menampilkan informasi pembaruan.
 
-Aplikasi juga dapat memeriksa endpoint ketika startup atau pada kesempatan tertentu sebagai mekanisme fallback jika push notification tidak diterima.
+Aplikasi juga dapat memeriksa endpoint ketika startup sebagai fallback.
 
-### 11.4 Update Policy
+### 12.4 Update Policy
 
 Detail manifest, distribusi APK, verifikasi integritas file, dan minimum supported version diselesaikan pada implementasi.
 
-## 12. Standard Response Format
+## 13. Standard Response Format
 
-### 12.1 Success Response
+### 13.1 Success Response
 
 Respons sukses menggunakan struktur:
 
-    {
-      "data": {},
-      "meta": {}
-    }
+```json
+{
+  "data": {},
+  "meta": {}
+}
+```
 
 `data` berisi resource atau hasil operasi.
 
-`meta` bersifat opsional dan digunakan untuk metadata seperti pagination atau informasi tambahan.
+`meta` bersifat opsional untuk pagination atau informasi tambahan.
+
+### 13.2 Error Response
 
 Contoh:
 
-    {
-      "data": {
-        "device_id": "device_123",
-        "owner_role": "sakha"
-      }
-    }
-
-### 12.2 Error Response
-
-Contoh:
-
-    {
-      "error": {
-        "code": "RESOURCE_NOT_FOUND",
-        "message": "The requested resource was not found.",
-        "details": null,
-        "request_id": "<request_id>"
-      }
-    }
+```json
+{
+  "error": {
+    "code": "RESOURCE_NOT_FOUND",
+    "message": "The requested resource was not found.",
+    "details": null,
+    "request_id": "<request_id>"
+  }
+}
+```
 
 Ketentuan:
 
-- `code` merupakan kode error yang stabil untuk kebutuhan klien.
-- `message` merupakan pesan yang aman ditampilkan atau diproses klien.
+- `code` merupakan kode error stabil.
+- `message` merupakan pesan yang aman untuk klien.
 - `details` bersifat opsional.
-- `request_id` membantu penelusuran masalah di backend.
+- `request_id` membantu penelusuran masalah.
 
 Stack trace, query database, token, secret, dan detail internal tidak boleh dikirim kepada klien.
 
-## 13. HTTP Status Codes
-
-Status code yang digunakan mengikuti perilaku masing-masing endpoint.
+## 14. HTTP Status Codes
 
 | Status | Penggunaan |
 |---|---|
 | 200 | Request berhasil. |
 | 201 | Resource berhasil dibuat. |
-| 202 | Operasi diterima dan diproses secara asynchronous. |
+| 202 | Operasi diterima dan diproses asynchronous. |
 | 204 | Operasi berhasil tanpa response body. |
 | 400 | Request tidak valid. |
 | 401 | Autentikasi tidak valid atau session tidak berlaku. |
-| 403 | Pengguna terautentikasi tetapi tidak memiliki izin. |
+| 403 | Tidak memiliki izin. |
 | 404 | Resource tidak ditemukan atau tidak tersedia bagi peminta. |
 | 409 | Konflik resource atau operasi. |
 | 413 | Payload terlalu besar. |
@@ -1205,37 +1619,39 @@ Status code yang digunakan mengikuti perilaku masing-masing endpoint.
 | 500 | Kesalahan internal server. |
 | 503 | Layanan sementara tidak tersedia. |
 
-## 14. Pagination, Filtering, and Sorting
+## 15. Pagination, Filtering, and Sorting
 
-Endpoint yang mengembalikan koleksi data dapat menyediakan pagination.
-
-Rancangan awal menggunakan cursor pagination.
+Endpoint koleksi dapat menggunakan cursor pagination.
 
 Contoh:
 
-`https://api.skaya.id/api/v1/ours/chats/{chat_id}/messages?limit=50&before=<cursor>`
+`GET /api/v1/ours/chats/{chat_id}/messages?limit=50&before=<cursor>`
 
-Contoh metadata:
+Metadata:
 
-    {
-      "data": [],
-      "meta": {
-        "next_cursor": "<next_cursor>",
-        "has_more": true
-      }
-    }
+```json
+{
+  "data": [],
+  "meta": {
+    "next_cursor": "<next_cursor>",
+    "has_more": true
+  }
+}
+```
 
 Ketentuan:
 
-- `limit` harus memiliki batas maksimum di backend.
+- `limit` memiliki batas maksimum.
 - Cursor harus divalidasi.
-- Filter dan sorting hanya tersedia apabila didukung endpoint.
+- Filter dan sorting hanya tersedia jika didukung endpoint.
 - Klien tidak boleh mengirim nama kolom database sebagai parameter sorting.
-- Urutan data harus konsisten selama proses pagination.
+- Urutan data harus konsisten.
 
-## 15. Authorization and Security
+Notification Center juga menggunakan cursor pagination dengan urutan terbaru terlebih dahulu.
 
-### 15.1 General Rules
+## 16. Authorization and Security
+
+### 16.1 General Rules
 
 Semua endpoint terproteksi harus:
 
@@ -1248,36 +1664,34 @@ Semua endpoint terproteksi harus:
 
 Validasi JWT saja tidak cukup untuk memastikan perangkat masih aktif.
 
-Status revoke harus tetap berlaku segera, termasuk terhadap access token yang belum mencapai waktu kedaluwarsa.
-
-### 15.2 Resource-Level Authorization
+### 16.2 Resource-Level Authorization
 
 Backend tidak boleh hanya mengandalkan identitas role yang dikirim klien.
 
-Hak akses harus ditentukan dari session yang tervalidasi dan hubungan resource di sisi server.
+Hak akses ditentukan dari session tervalidasi dan hubungan resource di sisi server.
 
-### 15.3 Device Identity Security
+### 16.3 Device Identity Security
 
 - `installation_id` bukan bukti autentikasi.
 - Fingerprint bukan bukti autentikasi tunggal.
 - Private key Android Keystore tidak boleh dikirim kepada backend.
-- Public key digunakan untuk menghubungkan identitas kriptografis instalasi.
-- Backend harus memvalidasi status perangkat dan session.
-- Perangkat yang direvoke tidak boleh menggunakan token atau mengakses resource.
+- Public key digunakan untuk device binding.
+- Backend memvalidasi status perangkat dan session.
+- Perangkat revoked tidak boleh mengakses resource.
 - Kehilangan key tidak boleh otomatis memberikan identitas perangkat baru.
 
-### 15.4 Sensitive Data
+### 16.4 Sensitive Data
 
 - Token tidak boleh dicatat dalam log.
 - Token tidak boleh disimpan dalam APK.
 - Token tidak boleh dikirim melalui query string.
 - FCM token diperlakukan sebagai data sensitif.
-- Informasi lokasi hanya diberikan kepada role dan session yang berhak.
-- Public key bukan secret, tetapi tetap harus dikaitkan dengan perangkat yang benar.
-- Data fingerprint hanya digunakan sesuai kebutuhan identifikasi dan keamanan perangkat.
-- Salinan arsip chat dan isi pesan harus diperlakukan sebagai data privat.
+- Informasi lokasi hanya diberikan kepada role yang berhak.
+- Salinan arsip chat dan isi pesan diperlakukan sebagai data privat.
+- Isi Signals tidak boleh dikirim melalui payload FCM jika tidak diperlukan.
+- Data notifikasi harus diperiksa berdasarkan `recipient_role`.
 
-### 15.5 Rate Limiting
+### 16.5 Rate Limiting
 
 Rate limiting diterapkan terutama pada:
 
@@ -1286,6 +1700,8 @@ Rate limiting diterapkan terutama pada:
 - Registrasi perangkat.
 - Pergantian role.
 - Pengiriman Signals.
+- Operasi Notification Center.
+- Registrasi FCM token.
 - Pembuatan tracking request.
 - Update lokasi.
 - Operasi import.
@@ -1294,32 +1710,45 @@ Rate limiting diterapkan terutama pada:
 
 Batas numerik per endpoint ditetapkan pada implementasi.
 
-## 16. WebSocket and Realtime
+## 17. WebSocket and Realtime
 
-REST API tetap menjadi jalur utama untuk operasi data.
+REST API tetap menjadi jalur utama operasi data.
 
 WebSocket/Socket.IO dapat digunakan untuk:
 
 - Connection status.
 - Realtime signaling.
 - Realtime event notification.
-- Informasi perubahan status yang membutuhkan pembaruan cepat.
+- Perubahan status yang membutuhkan pembaruan cepat.
+- Sinkronisasi Notification Center.
+
+Contoh event Notification Center:
+
+- `notification.created`
+- `notification.read`
+- `notification.unread_count.updated`
 
 WebSocket bukan jalur utama pengiriman data lokasi Whereabouts.
 
-Update lokasi tetap menggunakan endpoint HTTP:
+Update lokasi tetap menggunakan:
 
-`POST https://api.skaya.id/api/v1/ours/whereabouts/locations`
+`POST /api/v1/ours/whereabouts/locations`
 
-Kebijakan autentikasi, event names, payload, reconnect, dan acknowledgement WebSocket didokumentasikan secara terpisah.
+Ketentuan:
 
-## 17. Testing Environment
+- Koneksi realtime harus terautentikasi.
+- Event hanya dikirim kepada role yang berhak.
+- Event tidak menggantikan REST API sebagai sumber kebenaran.
+- Klien melakukan sinkronisasi ulang melalui REST API setelah reconnect.
+- Event dan payload final didokumentasikan lebih rinci pada implementasi realtime.
 
-### 17.1 Staging
+## 18. Testing Environment
+
+### 18.1 Staging
 
 Pengujian Ours menggunakan environment staging dengan dua perangkat fisik.
 
-Kedua perangkat digunakan untuk menguji alur Sakha dan Aya, termasuk:
+Pengujian meliputi:
 
 - Google authentication.
 - Registrasi perangkat.
@@ -1328,13 +1757,15 @@ Kedua perangkat digunakan untuk menguji alur Sakha dan Aya, termasuk:
 - Android Keystore.
 - Role switching.
 - Independent role sessions.
-- Signals delivery.
-- Whereabouts tracking.
+- Primary device routing.
+- Notification Center.
 - Push notification.
+- Signals expiry dan retry.
+- Whereabouts tracking.
 - Media access.
 - Import dan input salinan chat.
 
-### 17.2 Production Roles
+### 18.2 Production Roles
 
 Production hanya memiliki dua role:
 
@@ -1343,43 +1774,49 @@ Production hanya memiliki dua role:
 
 Tidak ada role `test` pada production.
 
-Jika dibutuhkan identitas pengujian tambahan, gunakan akun dan data khusus staging tanpa menambahkan role baru pada production.
-
-### 17.3 Environment Isolation
+### 18.3 Environment Isolation
 
 Data staging dan production harus dipisahkan.
 
-Perangkat yang terdaftar di staging tidak otomatis menjadi perangkat terdaftar di production.
+Perangkat staging tidak otomatis menjadi perangkat production.
 
-Token, session, database, dan konfigurasi environment harus dikelola secara terpisah.
+Token, session, database, dan konfigurasi environment dikelola secara terpisah.
 
-## 18. Implementation Notes
+## 19. Implementation Notes
 
-Detail berikut diselesaikan pada tahap implementasi aplikasi dan backend tanpa mengubah keputusan dasar dalam dokumen ini:
+Detail berikut diselesaikan pada tahap implementasi tanpa mengubah keputusan dasar dokumen ini:
 
 | Area | Detail implementasi |
 |---|---|
-| Authentication | Detail validasi token Google dan allowlist. |
+| Authentication | Detail validasi Google token dan allowlist. |
 | Devices | Prosedur pemulihan instalasi setelah reinstall. |
-| Device Binding | Algoritma key, format public key, challenge-response, dan rotasi key. |
+| Device Binding | Algoritma key, public key, challenge-response, dan rotasi. |
+| Primary Device | Alur administratif untuk penetapan dan penggantian primary device. |
 | Sessions | Detail response dan token rotation ketika pergantian role. |
 | Token | Absolute lifetime dan idle timeout refresh token. |
-| Home | Field dan struktur response Home. |
-| Chats | Detail parser untuk variasi format export WhatsApp. |
+| Home | Field dan struktur response Home final. |
+| Notifications | Daftar final notification types dan format metadata. |
+| Notifications | Kebijakan target perangkat untuk setiap fitur. |
+| Notifications | Strategi sinkronisasi unread count dan realtime event. |
+| Notifications | Batas pagination dan filter. |
+| Notifications | Kebijakan retry push generik lintas fitur. |
+| Chats | Detail parser variasi format export WhatsApp. |
 | Chats | Algoritma identitas pesan untuk deduplikasi. |
-| Chats | Penanganan username yang tidak cocok dengan pemetaan. |
+| Chats | Penanganan username yang tidak cocok. |
 | Chats | Detail attachment dan error per item. |
-| Signals | Daftar `type` dan struktur payload final. |
-| Signals | Detail status delivery dan acknowledgement. |
-| Whereabouts | Lifecycle tracking session, expiry, dan penanganan perangkat offline. |
-| Whereabouts | Idempotency dan penanganan update lokasi terlambat. |
+| Signals | Daftar final jenis Signals dan preset. |
+| Signals | Batas panjang custom message dan validasi payload. |
+| Signals | Detail acknowledgement dan error FCM. |
+| Signals | Implementasi worker expiry dan retry. |
+| Whereabouts | Lifecycle tracking session, expiry, dan offline handling. |
+| Whereabouts | Idempotency dan update lokasi terlambat. |
 | Media | Daftar MIME type dan format media yang didukung. |
-| Media | Detail range request dan streaming media. |
+| Media | Range request dan streaming media. |
 | App Updates | Struktur manifest dan verifikasi integritas APK. |
 | API | Batas rate limit dan pagination per endpoint. |
 | Realtime | Event names, payload, autentikasi, dan reconnect policy. |
 
-## 19. Related Documentation
+## 20. Related Documentation
 
 Dokumen ini berkaitan dengan:
 
@@ -1388,6 +1825,8 @@ Dokumen ini berkaitan dengan:
 - `technical/OURS-DATA-MODEL.md`
 - `technical/OURS-SECURITY.md`
 - `features/OURS-WHEREABOUTS.md`
+- `features/OURS-SIGNALS.md`
+- `features/OURS-UI-UX.md`
 
 Dokumen terkait tidak otomatis berubah ketika `OURS-API.md` diperbarui. Setiap perubahan lintas dokumen harus ditinjau secara terpisah.
 
