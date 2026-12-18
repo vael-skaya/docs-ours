@@ -619,8 +619,674 @@ Perubahan arsitektur atau dependency utama perlu dicatat agar konsisten dengan d
 
 ---
 
-## Catatan Pemeliharaan
+# 26. Pembaruan Arah Pengembangan Aplikasi
 
-Dokumen ini menjelaskan rancangan teknis sisi Android. Perubahan pada teknologi, struktur aplikasi, atau keputusan implementasi harus dibahas dan diselaraskan dengan dokumen arsitektur, API, keamanan, serta spesifikasi fitur terkait.
+## 26.1 Urutan Prioritas Pengembangan
 
-Jangan mengubah status TBD menjadi keputusan final tanpa pembahasan dan persetujuan.
+Pengembangan Ours dilakukan secara bertahap dengan urutan prioritas berikut:
+
+1. **Whereabouts** — menyelesaikan fitur lokasi dan seluruh alur utamanya.
+2. **Ours Chat** — mengembangkan fitur komunikasi dan pengelolaan percakapan.
+3. **Music Player** — mengembangkan pemutar musik, library, playlist, downloader, dan sinkronisasi.
+4. **Fitur lainnya** — menyelesaikan Signals, Notification Center, Settings, Games, dan fitur yang masih tersisa.
+5. **Stabilization dan Refinement** — melakukan pengujian menyeluruh, perbaikan bug, penyempurnaan UI/UX, optimasi performa, keamanan, dan konsumsi baterai.
+
+Setiap tahap harus memiliki implementasi yang dapat diuji sebelum berlanjut ke tahap berikutnya. Urutan ini merupakan prioritas pengembangan, bukan berarti fitur lain tidak boleh disiapkan secara arsitektural sejak awal.
+
+# 27. Pembaruan Design System dan Layout
+
+## 27.1 Spacing dan Component Sizing
+
+Ours harus memiliki layout yang nyaman, tidak terlalu padat, tetapi juga tidak menyisakan ruang kosong secara berlebihan.
+
+Gunakan skala spacing dasar:
+
+| Token | Ukuran |
+|---|---:|
+| `space_1` | 4 dp |
+| `space_2` | 8 dp |
+| `space_3` | 12 dp |
+| `space_4` | 16 dp |
+| `space_5` | 20 dp |
+| `space_6` | 24 dp |
+| `space_8` | 32 dp |
+
+Rekomendasi awal ukuran komponen:
+
+| Komponen | Ukuran |
+|---|---:|
+| Minimum touch target | 48 × 48 dp |
+| Padding card | 16 dp |
+| Radius card | 16–20 dp |
+| Jarak antarseksi | 24 dp |
+| Artwork pada detail section musik | Contoh 100 × 100 dp |
+| Artwork pada baris lagu | Sekitar 48–56 dp |
+| Tinggi mini player | Sekitar 64–72 dp |
+
+Ukuran tersebut merupakan pedoman awal dan harus tetap adaptif terhadap ukuran layar, kepadatan konten, serta accessibility settings.
+
+## 27.2 Semantic Color Palette
+
+Selain warna aksen, design system perlu memiliki nilai warna semantic yang konsisten untuk Light dan Dark Appearance.
+
+Usulan awal:
+
+| Semantic Token | Light | Dark |
+|---|---|---|
+| `background` | `#F5F6FC` | `#171923` |
+| `surface` | `#FCFCFF` | `#202331` |
+| `surface_variant` | `#ECEEF6` | `#292D3D` |
+| `text_primary` | `#24263A` | `#F1F2F8` |
+| `text_secondary` | `#6D7186` | `#A8ADBF` |
+| `outline` | `#DDE0EB` | `#3A3F52` |
+
+Color Theme tetap menggunakan:
+
+- Skaya Blue: `#6A7BFF`.
+- Pink: `#FE0094`.
+
+Warna aksen diterapkan melalui semantic tokens agar seluruh halaman, termasuk Musik, mengikuti tema aktif.
+
+Nilai palet di atas merupakan rekomendasi awal yang harus divalidasi melalui pengujian kontras dan prototipe sebelum ditetapkan sebagai token produksi. Jangan menggunakan warna aksen secara otomatis untuk semua teks, ikon, dan status apabila hasilnya mengurangi keterbacaan.
+
+## 27.3 Motion Design pada Halaman Musik
+
+Halaman Musik harus memiliki animasi modern, halus, dan konsisten dengan Balanced Playful.
+
+Jenis animasi yang dianjurkan:
+
+- Transisi antar-tab dengan perpindahan konten yang halus.
+- Shared-element transition antara mini player dan full player.
+- Animasi artwork ketika lagu berubah.
+- Micro-interaction pada tombol playback, favorit, shuffle, dan repeat.
+- Animasi masuk dan keluar pada daftar lagu.
+- Animasi loading, empty state, dan perubahan status unduhan.
+- Animasi expand/collapse untuk panel atau informasi tambahan.
+
+Animasi menggunakan warna dari Color Theme yang sedang aktif. Jangan menambahkan warna aksen baru khusus untuk Musik.
+
+Rekomendasi durasi awal animasi interaksi adalah sekitar 180–320 ms. Durasi akhir disesuaikan dengan jenis gerakan dan hasil pengujian perangkat.
+
+# 28. Navigation dan Penamaan Halaman
+
+## 28.1 Bottom Navigation Utama
+
+Navigasi utama Ours direncanakan memiliki empat bagian:
+
+1. Home.
+2. Halaman gabungan Whereabouts dan Signals.
+3. Musik.
+4. Settings.
+
+Nama tampilan fitur Whereabouts diubah menjadi **Jejak**. ID internal tetap `whereabouts` agar tidak memerlukan perubahan identifier pada backend atau struktur data.
+
+Signals tetap menggunakan nama `Signals`.
+
+Nama tampilan dan identifier internal tidak harus sama. Seluruh label antarmuka mengikuti bahasa Indonesia, kecuali nama fitur yang memang dipertahankan seperti Signals.
+
+## 28.2 Navigation Musik
+
+Halaman Musik memiliki empat tab:
+
+| Urutan | Label UI | Internal ID |
+|---|---|---|
+| 1 | Untuk Kamu | `for_you` |
+| 2 | Koleksi | `library` |
+| 3 | Daftar Putar | `playlists` |
+| 4 | Unduhan | `downloads` |
+
+Tab Untuk Kamu menjadi halaman pertama ketika pengguna membuka Musik.
+
+Judul tab Untuk Kamu tidak perlu ditampilkan kembali sebagai heading besar di dalam kontennya. Tampilan harus tetap bersih dan langsung memperlihatkan bagian-bagian musik.
+
+## 28.3 Header Musik
+
+Header halaman Musik menyediakan beberapa tindakan di sisi kanan:
+
+- Search: membuka pencarian lagu.
+- Unduhan: membuka pengelola unduhan.
+- Pengunduh Musik: membuka halaman pencarian sumber musik untuk diunduh.
+- Pengaturan: membuka pengaturan khusus Musik.
+
+Ikon harus menggunakan aset lokal dan mengikuti semantic color tokens.
+
+Pengelola Unduhan dan Pengunduh Musik merupakan dua fungsi berbeda. Pengelola Unduhan mengatur proses unduh yang sudah dibuat, sedangkan Pengunduh Musik digunakan untuk mencari dan memilih lagu dari sumber yang didukung.
+
+# 29. Music Player — UI dan Perilaku
+
+## 29.1 Halaman Untuk Kamu
+
+Halaman Untuk Kamu berisi beberapa bagian dalam urutan berikut:
+
+1. Terakhir Ditambahkan.
+2. Baru Diputar.
+3. Paling Sering Diputar.
+4. Unggulan.
+
+Setiap bagian memiliki judul, daftar lagu, dan artwork.
+
+Setiap item lagu setidaknya menampilkan:
+
+- Artwork.
+- Judul lagu.
+- Nama artis atau penyanyi.
+
+Jumlah item maksimum:
+
+| Bagian | Maksimum item |
+|---|---:|
+| Terakhir Ditambahkan | 50 lagu |
+| Baru Diputar | 50 lagu |
+| Paling Sering Diputar | 100 lagu |
+
+Bagian Terakhir Ditambahkan, Baru Diputar, dan Paling Sering Diputar menyediakan kontrol untuk membuka halaman detail masing-masing bagian.
+
+Pada bagian Paling Sering Diputar, jumlah pemutaran setiap lagu harus ditampilkan secara jelas. Contohnya: `Diputar 24 kali`.
+
+## 29.2 Detail Setiap Bagian
+
+Halaman detail bagian musik menggunakan layout sederhana dan proporsional.
+
+Urutan layout:
+
+1. Artwork representatif berada di tengah bagian atas.
+2. Ukuran artwork relatif kecil, dengan contoh ukuran 100 × 100 dp.
+3. Judul bagian ditampilkan di bawah artwork.
+4. Daftar lagu ditampilkan setelah judul bagian.
+
+Artwork tidak boleh memenuhi layar atau mengambil ruang yang terlalu besar.
+
+Artwork representatif mengikuti karakter bagian:
+
+- Terakhir Ditambahkan: menggunakan lagu terbaru.
+- Baru Diputar: menggunakan lagu yang paling baru diputar.
+- Paling Sering Diputar: menggunakan lagu dengan jumlah pemutaran tertinggi.
+
+Setiap lagu di dalam daftar tetap menampilkan artwork, judul, dan artis.
+
+## 29.3 Bagian Unggulan
+
+Unggulan merupakan daftar lagu pilihan sistem dan dapat berisi banyak lagu.
+
+Ketentuan:
+
+- Pemilihan lagu dilakukan oleh sistem, bukan hanya berdasarkan pilihan manual pengguna.
+- Frekuensi pemutaran dapat menjadi salah satu sinyal untuk memasukkan lagu ke Unggulan.
+- Sistem dapat mempertimbangkan aktivitas pemutaran dan informasi lagu lainnya.
+- Lagu yang sering diputar berpeluang masuk ke bagian Unggulan.
+- Unggulan bukan playlist yang hanya berisi satu lagu.
+- Urutan dan pemilihan lagu dapat berubah mengikuti hasil evaluasi sistem.
+
+Layout Unggulan:
+
+- Menggunakan listing vertikal.
+- Sekitar tiga item terlihat pada tampilan awal.
+- Penambahan konten ketika digulir dilakukan secara bertahap, dengan enam item per batch.
+- Lebar layout item sekitar 60–75% dari area konten yang tersedia, menyesuaikan ukuran layar.
+- Setiap item menampilkan artwork, judul lagu, dan artis.
+
+Sistem rekomendasi Unggulan dapat dikembangkan bertahap. Frekuensi pemutaran merupakan salah satu sinyal, bukan satu-satunya faktor penentu.
+
+## 29.4 Pencatatan Pemutaran
+
+Setiap lagu yang benar-benar mulai diputar harus tercatat dalam riwayat pemutaran.
+
+Ketentuan awal:
+
+- Memilih lagu tanpa memulai playback tidak dihitung sebagai pemutaran.
+- Memulai playback membuat satu catatan pemutaran.
+- Pause dan resume pada sesi yang sama tidak membuat hitungan baru.
+- Memutar ulang lagu sebagai sesi playback baru menambah hitungan.
+- Riwayat digunakan untuk bagian Baru Diputar dan Paling Sering Diputar.
+
+Riwayat pemutaran dan jumlah pemutaran harus dibedakan dari sekadar aktivitas memilih lagu.
+
+# 30. Music Library dan Pengelolaan File
+
+## 30.1 Struktur Penyimpanan Ours
+
+Struktur penyimpanan audio yang dikelola Ours:
+
+```text
+/Music/Ours/
+├── Library/
+├── Playlists/
+└── Metadata/
+```
+
+Ketentuan:
+
+- Semua audio yang disimpan atau diimpor ke Library Ours berada langsung di dalam folder `Library/`.
+- Tidak perlu membuat subfolder berdasarkan artis.
+- Playlist disimpan pada bagian `Playlists/`.
+- Metadata dan manifest berada pada bagian `Metadata/`.
+- File hasil unduhan yang berhasil disimpan diarahkan ke `Library/`.
+- Unduhan merupakan fitur dan tampilan pengelolaan proses, bukan folder audio tersendiri.
+
+Contoh file:
+
+```text
+/Music/Ours/Library/
+├── Judul Lagu A - Artis A.mp3
+├── Judul Lagu B - Artis B.flac
+└── Judul Lagu C - Artis C.m4a
+
+/Music/Ours/Playlists/
+└── Favorite.m3u8
+
+/Music/Ours/Metadata/
+└── library.json
+```
+
+Penamaan file menggunakan pola `Judul Lagu - Artis.ext` jika metadata tersedia. Penanganan nama file duplikat harus dilakukan tanpa menimpa audio yang sudah ada.
+
+## 30.2 External Music Sources
+
+Library Ours tidak hanya menampilkan audio yang berada di folder `/Music/Ours/Library/`.
+
+Aplikasi harus dapat mendeteksi dan memutar musik yang berada di luar folder Ours selama pengguna memberikan akses yang sesuai.
+
+Ketentuan:
+
+- Pengguna dapat menambahkan beberapa folder sumber musik.
+- Setiap folder yang sudah ditambahkan dapat dipindai oleh aplikasi.
+- Pemindaian dapat dilakukan secara rekursif pada subfolder.
+- File audio eksternal tetap ditampilkan di Koleksi.
+- File eksternal tetap tercatat dalam `library.json`.
+- File eksternal dapat diputar langsung tanpa harus dipindahkan.
+- Ours tidak otomatis memindahkan file eksternal.
+- Pengguna dapat menggunakan tindakan Import to Ours untuk menyalin audio ke Library Ours.
+- Pengguna dapat menghapus folder sumber dari daftar pemindaian tanpa menghapus file aslinya.
+
+Android menggunakan Storage Access Framework untuk memperoleh akses folder yang dipilih pengguna. Karena pemilih folder sistem umumnya memilih satu folder per interaksi, Ours menyediakan tindakan tambah folder berulang sehingga pengguna dapat mengelola banyak folder sumber.
+
+Akses URI folder yang diberikan pengguna harus dipertahankan menggunakan mekanisme persisted URI permission jika tersedia.
+
+Aplikasi tidak boleh mengasumsikan seluruh lokasi file dapat diakses melalui absolute filesystem path karena Android menerapkan Scoped Storage.
+
+## 30.3 Library Manifest
+
+`library.json` mencatat metadata lagu yang dikenal oleh Ours, termasuk file internal maupun eksternal.
+
+Setiap entri lagu sekurang-kurangnya memiliki:
+
+- `track_id`
+- `title`
+- `artist`
+- `album`
+- `duration_ms`
+- `mime_type`
+- `source_type`
+- `added_at`
+- `availability`
+
+Informasi file dapat mencakup:
+
+- `relative_path` untuk file yang dikelola Ours.
+- URI referensi untuk file eksternal.
+- `size_bytes` jika tersedia.
+- Informasi sumber folder atau sumber impor.
+- Checksum jika diperlukan untuk verifikasi integritas.
+
+`source_type` membedakan file yang dikelola Ours dan file eksternal.
+
+Manifest tidak boleh menganggap seluruh lagu memiliki relative path di dalam folder Library. Referensi eksternal harus disimpan dengan cara yang sesuai dengan aturan akses Android.
+
+Jika akses terhadap file eksternal hilang atau file dipindahkan, metadata lagu tetap dapat dipertahankan, tetapi status ketersediaannya harus diperbarui.
+
+Backend tetap menjadi sumber kebenaran untuk sinkronisasi katalog dan playlist lintas perangkat. Referensi file lokal tidak boleh dianggap sebagai jaminan bahwa file audio tersedia pada perangkat lain.
+
+Ours harus dapat membaca metadata yang tertanam di dalam file audio untuk mengenali informasi lagu secara otomatis.
+
+Metadata internal file menjadi sumber utama identifikasi lagu ketika tersedia. Nama file hanya digunakan sebagai fallback apabila informasi metadata tidak tersedia atau tidak lengkap.
+Aplikasi perlu mendeteksi informasi berikut jika tersedia:
+- Title / judul lagu.
+- Artist / artis atau penyanyi.
+- Album / judul album.
+- Album Artist.
+- Track Number.
+- Disc Number.
+- Genre.
+- Release Year / tanggal rilis.
+- Duration / durasi lagu.
+- Embedded Artwork / cover album.
+- Lyrics / lirik.
+- Composer.
+- Copyright.
+- Informasi metadata tambahan yang didukung format audio.
+Urutan sumber informasi:
+1. Metadata yang tertanam di dalam file audio.
+2. Metadata dari sumber atau provider lagu, jika tersedia.
+3. Informasi yang diperoleh melalui analisis nama file sebagai fallback.
+Ours tidak boleh langsung menganggap nama file sebagai judul lagu apabila metadata internal tersedia.
+
+Jika sebagian metadata tidak tersedia, aplikasi tetap harus menggunakan informasi lain yang berhasil dibaca. Jangan membatalkan pemindaian hanya karena satu atau beberapa tag tidak ditemukan.
+MP3 menjadi prioritas dukungan pembacaan metadata.
+
+Untuk MP3, implementasi perlu mendukung pembacaan tag ID3, termasuk:
+- ID3v2.3.
+- ID3v2.4.
+- ID3v1 sebagai fallback apabila tersedia.
+- APIC untuk embedded artwork.
+- USLT untuk lirik.
+- SYLT untuk lirik tersinkronisasi apabila tersedia.
+Format lain dapat didukung melalui parser metadata yang sesuai, misalnya Vorbis Comments untuk FLAC dan metadata atoms untuk MP4/M4A.
+
+MediaMetadataRetriever dapat dievaluasi untuk ekstraksi metadata dasar dan artwork. Untuk dukungan tag yang lebih lengkap, gunakan parser metadata yang kompatibel dengan Android.
+
+Durasi sebaiknya diperoleh dari informasi media yang dapat dibaca atau dianalisis oleh media parser, bukan hanya mengandalkan tag teks.
+Jika file audio memiliki artwork yang tertanam:
+- Ours harus dapat mengekstrak artwork tersebut.
+- Artwork digunakan pada item lagu, mini player, Full Player, dan halaman detail terkait.
+- Artwork dapat disimpan dalam cache aplikasi untuk mengurangi pembacaan berulang.
+- Artwork yang tidak tersedia menggunakan fallback visual yang konsisten dengan design system.
+Jika file audio memiliki metadata lirik, Ours dapat mengekstraknya dan menampilkannya pada fitur lirik Full Player.
+
+Jenis lirik yang perlu dipertimbangkan:
+- Unsynchronized lyrics.
+- Synchronized lyrics dengan timestamp.
+- Format lirik lain yang dapat dibaca oleh parser yang digunakan.
+Jika tidak ada lirik di dalam file, tampilkan kondisi lirik tidak tersedia. Dukungan pengambilan lirik dari sumber eksternal merupakan pengembangan terpisah dan harus memperhatikan izin penggunaan.
+Jika metadata tidak lengkap:
+- Judul dapat menggunakan nama file tanpa ekstensi sebagai fallback.
+- Artis dapat ditampilkan sebagai Unknown Artist jika tidak diketahui.
+- Album dapat ditampilkan sebagai Unknown Album jika tidak diketahui.
+- Artwork menggunakan fallback artwork.
+- Durasi yang tidak berhasil dibaca ditandai sebagai tidak tersedia.
+Pemindaian metadata tidak boleh mengubah atau menulis ulang file audio eksternal secara otomatis.
+
+# 31. Playlist dan Favorit
+
+Playlist dipisahkan berdasarkan role.
+
+- Playlist Sakha hanya dimiliki dan ditampilkan pada role Sakha.
+- Playlist Aya hanya dimiliki dan ditampilkan pada role Aya.
+- Pergantian role tidak boleh mencampur playlist.
+- Satu perangkat dapat menyimpan data playlist untuk kedua role.
+
+Favorit merupakan playlist sistem dengan nama tampilan **Favorit**.
+
+Tindakan favorit menggunakan kontrol heart pada item lagu atau Full Player.
+
+Ketika lagu ditambahkan ke Favorit, lagu masuk ke playlist sistem tersebut. Ketika status favorit dinonaktifkan, lagu dikeluarkan dari playlist Favorit tanpa menghapus file audio dari Library.
+
+Playlist menyimpan referensi atau `track_id`, bukan menggandakan file audio.
+
+Untuk lagu eksternal, metadata dan identitas referensi tetap disimpan agar aplikasi dapat mencoba mencocokkan kembali lagu ketika perangkat berganti. Jika file tidak tersedia, pengguna perlu menyediakan kembali file tersebut atau melakukan pengunduhan yang sah.
+
+# 32. Full Player dan Playback Background
+
+## 32.1 Full Player
+
+Full Player dibuka dari mini player melalui shared-element transition.
+
+Komponen dan kontrol yang direncanakan:
+
+- Artwork lagu.
+- Judul lagu.
+- Nama artis.
+- Tombol lirik.
+- Previous dan Next.
+- Play dan Pause.
+- Progress bar.
+- Shuffle.
+- Favorit.
+- Daftar antrean atau playlist yang sedang diputar.
+- Repeat mode.
+- Sleep Timer.
+
+Lirik dibaca dari metadata lirik yang tertanam pada file audio apabila tersedia. Jika file tidak memiliki lirik, aplikasi menampilkan kondisi lirik tidak tersedia.
+
+## 32.2 Repeat Mode
+
+Repeat menyediakan tiga kondisi:
+
+- Repeat Off: playback berhenti ketika antrean selesai.
+- Repeat Track: lagu yang sedang diputar diulang.
+- Repeat Playlist: setelah lagu terakhir, playback kembali ke lagu pertama dalam antrean.
+
+Status repeat harus terlihat jelas pada kontrol Full Player.
+
+## 32.3 Sleep Timer
+
+Sleep Timer menyediakan opsi penghentian playback berdasarkan:
+
+- Durasi waktu.
+- Setelah lagu yang sedang diputar selesai.
+- Setelah sejumlah lagu selesai diputar.
+
+Jumlah lagu dan jumlah pengulangan lagu harus dibedakan. Contohnya, menghentikan playback setelah 10 lagu berbeda bukan berarti mengulang satu lagu sebanyak 10 kali.
+
+## 32.4 Background Playback
+
+Musik harus tetap dapat diputar ketika:
+
+- Pengguna berpindah halaman.
+- Pengguna berpindah tab.
+- Aplikasi berada di background.
+- Layar perangkat dikunci, selama kondisi Android mengizinkan.
+
+Implementasi harus menggunakan arsitektur playback yang sesuai dengan Android, dengan rekomendasi awal:
+
+- AndroidX Media3 ExoPlayer sebagai playback engine.
+- MediaSession untuk mengelola sesi playback.
+- MediaSessionService atau service yang sesuai untuk playback background.
+- MediaStyle notification untuk kontrol playback di notification shade.
+- Foreground service bertipe `mediaPlayback` sesuai ketentuan Android.
+
+Detail library dan versi final ditentukan ketika implementasi dimulai.
+
+## 32.5 Playback Notification
+
+Ketika musik sedang diputar di background, Ours harus menampilkan notifikasi media Android.
+
+Notifikasi sekurang-kurangnya menampilkan:
+
+- Artwork.
+- Judul lagu.
+- Nama artis.
+- Previous.
+- Play/Pause.
+- Next.
+
+Notifikasi terhubung dengan MediaSession sehingga kontrol dari notification shade dan lock screen dapat mengendalikan sesi playback yang sama.
+
+Ketika lagu berubah, informasi notifikasi ikut diperbarui.
+
+Pengelolaan notification permission dan foreground service harus mengikuti ketentuan versi Android yang didukung. Playback tidak boleh bergantung pada Activity yang masih terbuka.
+
+# 33. Pengunduh Musik dan Restore Library
+
+## 33.1 Pengunduh Musik
+
+Pengunduh Musik merupakan halaman untuk mencari lagu dari sumber atau provider yang didukung.
+
+Hasil pencarian menampilkan:
+
+- Artwork.
+- Judul lagu.
+- Artis.
+- Informasi sumber.
+- Tindakan untuk memilih atau mengunduh hasil.
+
+Pengunduh Musik menggunakan backend API untuk mengelola pencarian dan integrasi provider.
+
+Integrasi hanya boleh menggunakan API, provider, atau mekanisme pengunduhan yang memiliki izin dan memang mengizinkan penggunaan tersebut. Keberadaan lagu pada layanan streaming tidak otomatis berarti audio mentahnya boleh diunduh.
+
+Daftar provider, metode integrasi, dan batasan hak penggunaan ditetapkan dalam rancangan backend.
+
+## 33.2 Download Manager
+
+Tab Unduhan berfungsi untuk mengelola proses unduhan, bukan sebagai lokasi penyimpanan audio terpisah.
+
+Fungsi yang dibutuhkan:
+
+- Melihat antrean unduhan.
+- Melihat progress.
+- Pause.
+- Resume.
+- Cancel.
+- Melihat status selesai atau gagal.
+- Memulihkan antrean setelah aplikasi ditutup atau proses aplikasi dihentikan.
+- Melanjutkan pekerjaan setelah koneksi tersedia kembali.
+
+Unduhan berjalan secara background menggunakan mekanisme Android yang sesuai. Pekerjaan yang memerlukan eksekusi panjang harus mengikuti batasan foreground execution dan background transfer Android.
+
+## 33.3 Restore Music
+
+Restore library menggunakan dua tahap.
+
+**Tahap 1 — Resolve Music**
+
+1. Aplikasi mengambil katalog lagu milik role aktif dari backend.
+2. Aplikasi membandingkan katalog dengan file yang tersedia pada perangkat baru.
+3. Lagu yang sudah tersedia tidak perlu diunduh ulang.
+4. Untuk lagu yang hilang, aplikasi mencari kandidat dari provider yang didukung.
+5. Pengguna memilih dan mengonfirmasi kandidat yang sesuai untuk setiap lagu.
+6. Identitas provider dan item yang sudah dikonfirmasi disimpan.
+
+Semua kandidat lagu yang hilang harus diselesaikan terlebih dahulu sebelum tahap pengunduhan dimulai.
+
+**Tahap 2 — Download Music**
+
+1. Setelah seluruh kandidat berhasil di-resolve, aplikasi menyiapkan antrean unduhan.
+2. Aplikasi memulai pengunduhan sesuai urutan antrean.
+3. Pengguna dapat meninggalkan aplikasi.
+4. Progress dan status antrean dipertahankan.
+5. Pengguna dapat pause, resume, atau cancel.
+6. File yang selesai diunduh disimpan ke `/Music/Ours/Library/`.
+7. Manifest lokal diperbarui setelah file berhasil diverifikasi.
+
+Identitas provider harus disimpan menggunakan ID atau identitas item yang stabil. Jangan hanya menyimpan temporary download URL karena URL dapat kedaluwarsa. URL unduhan perlu diperbarui ketika unduhan dimulai atau dilanjutkan apabila provider mensyaratkannya.
+
+File audio hasil unduhan Ours harus memiliki metadata internal yang lengkap sejauh informasi tersebut tersedia dan format file mendukungnya.
+
+Sebelum file hasil unduhan dimasukkan ke Library, Ours perlu memproses metadata lagu.
+
+Informasi yang diupayakan untuk tertanam di dalam file:
+- Title.
+- Artist.
+- Album.
+- Album Artist.
+- Track Number.
+- Disc Number.
+- Genre.
+- Release Year atau tanggal rilis.
+- Artwork.
+- Lyrics apabila tersedia dan penggunaannya diizinkan.
+- Informasi metadata tambahan yang didukung format file.
+Alur yang direncanakan:
+1. Pengguna memilih kandidat lagu dari hasil Pengunduh Musik.
+2. Backend memperoleh metadata yang tersedia dari provider.
+3. File audio diunduh menggunakan mekanisme yang diizinkan.
+4. Ours memproses file audio dan metadata.
+5. Artwork disematkan ke dalam file apabila tersedia.
+6. Metadata teks ditulis menggunakan format tag yang sesuai dengan format audio.
+7. Lirik disematkan apabila tersedia, format mendukungnya, dan penggunaannya diizinkan.
+8. File diperiksa kembali untuk memastikan metadata berhasil ditulis dan dapat dibaca.
+9. Durasi dan integritas file divalidasi.
+10. File yang berhasil diproses disimpan ke /Music/Ours/Library/.
+11. library.json diperbarui menggunakan metadata final hasil verifikasi.
+Jika suatu informasi tidak tersedia dari provider atau tidak dapat ditulis ke format file, aplikasi tidak boleh membuat informasi palsu. Field tersebut dibiarkan kosong atau ditandai tidak tersedia.
+Metadata internal file dan metadata pada library.json harus konsisten.
+
+Setelah penulisan metadata berhasil, aplikasi membaca kembali metadata file untuk memastikan hasil akhirnya sesuai.
+
+library.json menyimpan metadata yang sudah diverifikasi, termasuk referensi file dan identitas track_id.
+
+Apabila penulisan metadata gagal, aplikasi harus memberikan status yang jelas dan tidak menganggap seluruh proses metadata berhasil.
+Penulisan metadata harus mengikuti spesifikasi format audio yang digunakan.
+
+Contoh:
+Format	Metadata
+MP3	ID3 tags
+FLAC	Vorbis Comments dan embedded picture
+M4A/MP4	Metadata atoms dan artwork
+Format lainnya	Mengikuti dukungan parser dan format terkait
+MP3 menjadi prioritas implementasi awal. Format lain dapat ditambahkan secara bertahap.
+
+Penulisan metadata hanya dilakukan pada file yang dikelola atau diunduh oleh Ours, bukan pada file eksternal yang hanya dipindai dan diputar.
+
+# 34. Mini Player dan Playback State
+
+Mini player tetap berada di atas bottom navigation ketika ada sesi lagu yang tersedia.
+
+Ketentuan awal:
+
+- Menampilkan artwork, judul, artis, Previous, Play/Pause, Next, dan progress.
+- Tetap mempertahankan sesi playback ketika pengguna berpindah tab.
+- Ketika dibuka, berpindah ke Full Player dengan shared-element transition.
+- Tidak ditampilkan di halaman Full Player.
+- Tidak menampilkan kontrol yang tidak memiliki fungsi ketika tidak ada track atau antrean.
+- Perubahan playback harus konsisten antara mini player, Full Player, dan notifikasi Android.
+
+Cakupan halaman yang menampilkan mini player harus konsisten dengan struktur navigasi final. Mini player tidak boleh menutupi konten, bottom navigation, atau kontrol penting lainnya.
+
+# 35. Pemasangan App Icon pada Android Project
+
+App icon Ours menggunakan konsep Interlocking Shapes dan harus diimplementasikan sebagai Android Adaptive Icon.
+
+## 35.1 Struktur File
+
+Lokasi resource yang digunakan:
+
+```text
+app/src/main/res/
+├── drawable/
+│   ├── ic_ours_foreground.xml
+│   └── ic_ours_background.xml
+│
+└── mipmap-anydpi-v26/
+    └── ic_ours.xml
+```
+
+Adaptive icon menggabungkan foreground dan background. Foreground harus memiliki safe area yang cukup agar bentuk utama tidak terpotong oleh mask launcher yang berbeda.
+
+Sediakan monochrome icon apabila mendukung themed icons pada Android yang relevan.
+
+## 35.2 Langkah Melalui Android Studio
+
+Cara yang direkomendasikan untuk menambahkan launcher icon:
+
+1. Buka project Ours di Android Studio.
+2. Pada panel Project, buka `app`.
+3. Klik kanan folder `res`.
+4. Pilih **New → Image Asset**.
+5. Pilih jenis asset **Launcher Icons (Adaptive and Legacy)**.
+6. Masukkan artwork foreground Interlocking Shapes.
+7. Tentukan background icon.
+8. Periksa preview pada beberapa bentuk mask launcher.
+9. Pastikan logo tidak terlalu dekat dengan batas safe area.
+10. Klik **Next**, kemudian **Finish**.
+11. Periksa resource icon yang dibuat pada folder `mipmap`.
+12. Pastikan `AndroidManifest.xml` menggunakan resource launcher icon yang benar.
+
+Contoh konfigurasi manifest:
+
+```xml
+<application
+    android:icon="@mipmap/ic_ours"
+    android:roundIcon="@mipmap/ic_ours"
+    ... >
+</application>
+```
+
+Nama resource harus disesuaikan dengan nama adaptive icon yang benar-benar dibuat.
+
+## 35.3 Verifikasi
+
+Setelah icon ditambahkan:
+
+- Build aplikasi.
+- Install ulang atau update aplikasi pada perangkat pengujian.
+- Periksa ikon pada launcher.
+- Periksa bentuk adaptive icon pada beberapa mask.
+- Periksa tampilannya pada ukuran kecil.
+- Pastikan identitas ikon tidak berubah ketika Color Theme diganti.
+- Pastikan foreground dan background tidak memiliki elemen yang terpotong.
+
+XML icon awal yang pernah dibuat masih merupakan draft bentuk. Sebelum dipakai sebagai aset final, desain Interlocking Shapes harus diperhalus agar benar-benar menunjukkan dua bentuk yang saling mengunci, bukan hanya dua garis yang saling tumpang tindih.
+
+---
+
+**Catatan status:** Bagian ini merupakan pembaruan keputusan dan arah implementasi Android. Rekomendasi teknis yang belum dikonfirmasi harus divalidasi saat implementasi. Ketentuan fitur yang sudah ditetapkan tetap mengikuti keputusan proyek Ours.
