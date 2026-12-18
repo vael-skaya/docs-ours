@@ -430,6 +430,17 @@ Pergantian role merupakan perpindahan konteks penggunaan aplikasi. Kedua role se
 
 Status session dan perangkat menjadi dasar validasi seluruh request terproteksi.
 
+Preferensi aplikasi mengikuti role yang terikat pada session aktif.
+
+Ketika pengguna berpindah role:
+
+- Aplikasi menggunakan session role tujuan.
+- Aplikasi mengambil preferensi yang dimiliki role tujuan melalui endpoint preferensi.
+- Preferensi role sebelumnya tidak dihapus atau ditimpa.
+- Perubahan preferensi hanya berlaku untuk role yang terikat pada session saat request dilakukan.
+
+Pergantian role tidak secara otomatis mengubah preferensi di backend. Aplikasi hanya memuat konfigurasi preferensi milik role tujuan.
+
 ## 6. Home and Application Data
 
 ### 6.1 Home Endpoint
@@ -471,8 +482,143 @@ Setelah autentikasi dan registrasi perangkat berhasil, aplikasi:
 - Mengambil data Home.
 - Menginisialisasi koneksi realtime jika diperlukan.
 - Menyiapkan komponen aplikasi yang dibutuhkan.
+- Mengambil preferensi aplikasi untuk role yang sedang aktif.
+- Menerapkan Appearance dan Color Theme berdasarkan preferensi yang diterima atau salinan lokal yang tersedia.
 
 Aplikasi dapat menampilkan splash/loading screen selama proses berlangsung.
+
+### 6.3 Role Preferences
+
+Preferensi aplikasi disimpan secara independen untuk setiap role dan disinkronkan melalui backend Ours.
+
+Endpoint:
+
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| GET | `/preferences/current` | Mengambil preferensi role pada session aktif. |
+| PUT | `/preferences/current` | Memperbarui seluruh preferensi role pada session aktif. |
+
+`current` mengacu pada role yang terikat pada access token, bukan role yang dikirim melalui request body.
+
+#### Get Current Preferences
+
+**Request:**
+
+`GET /api/v1/ours/preferences/current`
+
+Backend menentukan akun, perangkat, dan role berdasarkan session yang telah divalidasi.
+
+**Contoh response:**
+
+```json
+{
+  "data": {
+    "appearance": "system",
+    "color_theme": "skaya_blue",
+    "version": 2,
+    "updated_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+Keterangan:
+
+| Field | Keterangan |
+|---|---|
+| `appearance` | Mode tampilan: `light`, `dark`, atau `system`. |
+| `color_theme` | Tema warna: `skaya_blue` atau `pink`. |
+| `version` | Nomor revisi preferensi dari backend. |
+| `updated_at` | Waktu perubahan terakhir berdasarkan server. |
+
+Jika role belum memiliki record preferensi, backend mengembalikan nilai default produk dengan `version: 0`. Nilai tersebut belum dianggap sebagai perubahan yang tersimpan.
+
+#### Update Current Preferences
+
+**Request:**
+
+`PUT /api/v1/ours/preferences/current`
+
+```json
+{
+  "appearance": "dark",
+  "color_theme": "pink",
+  "expected_version": 2
+}
+```
+
+Ketentuan:
+
+- Request memperbarui seluruh konfigurasi Appearance dan Color Theme.
+- Kedua field preferensi wajib dikirim.
+- `expected_version` wajib dikirim sebagai dasar pemeriksaan konflik.
+- Backend menentukan akun dan role dari session aktif.
+- Klien tidak boleh mengirim `google_account_id`, `role`, atau `updated_by_device_id` sebagai identitas pemilik perubahan.
+- Backend memvalidasi seluruh nilai sebelum menyimpan.
+- Backend memastikan perangkat dan session masih aktif.
+- Backend hanya menerima perubahan jika `expected_version` sama dengan versi terbaru.
+- Jika pembaruan berhasil, backend menaikkan `version` dan memperbarui `updated_at`.
+- Operasi penyimpanan dan peningkatan versi harus dilakukan secara atomik.
+
+**Contoh response berhasil:**
+
+```json
+{
+  "data": {
+    "appearance": "dark",
+    "color_theme": "pink",
+    "version": 3,
+    "updated_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+#### Version Conflict
+
+Jika `expected_version` tidak sama dengan versi terbaru di backend, backend menolak perubahan dan mengembalikan `409 Conflict`.
+
+**Contoh response:**
+
+```json
+{
+  "error": {
+    "code": "PREFERENCES_VERSION_CONFLICT",
+    "message": "Preferensi telah diperbarui dari perangkat lain.",
+    "details": {
+      "current_preferences": {
+        "appearance": "light",
+        "color_theme": "skaya_blue",
+        "version": 3,
+        "updated_at": "<ISO-8601 timestamp>"
+      }
+    },
+    "request_id": "<request_id>"
+  }
+}
+```
+
+Ketentuan konflik:
+
+- Backend tidak boleh menimpa preferensi terbaru dengan perubahan dari versi lama.
+- Aplikasi harus menggunakan data terbaru yang diberikan backend sebagai dasar sinkronisasi berikutnya.
+- Aplikasi tidak boleh melakukan retry otomatis menggunakan versi baru tanpa terlebih dahulu menyelesaikan konflik.
+- Strategi resolusi konflik di sisi aplikasi ditentukan pada dokumentasi Android.
+
+#### Offline Changes and Synchronization
+
+Aplikasi Android dapat menerima perubahan preferensi ketika perangkat offline.
+
+Ketentuannya:
+
+- Aplikasi menyimpan perubahan secara lokal.
+- Aplikasi menerapkan perubahan secara langsung pada UI.
+- Perubahan lokal yang belum dikirim harus ditandai sebagai pending synchronization.
+- Ketika koneksi kembali tersedia, aplikasi mengirim perubahan ke endpoint preferensi.
+- Request sinkronisasi menggunakan `expected_version` terakhir yang diketahui aplikasi.
+- Jika backend menerima perubahan, aplikasi memperbarui versi dan timestamp lokal.
+- Jika backend mengembalikan konflik, aplikasi menjalankan penanganan konflik sesuai kebijakan sinkronisasi Android.
+- Aplikasi tidak boleh menganggap perubahan lokal telah tersimpan di backend sebelum menerima respons berhasil.
+
+Backend tetap menjadi sumber kebenaran untuk sinkronisasi antarperangkat. Penyimpanan lokal digunakan untuk akses cepat dan mendukung penggunaan offline.
 
 ## 7. Notification Center
 
@@ -1619,6 +1765,10 @@ Stack trace, query database, token, secret, dan detail internal tidak boleh diki
 | 500 | Kesalahan internal server. |
 | 503 | Layanan sementara tidak tersedia. |
 
+`409 Conflict` juga digunakan ketika pembaruan preferensi menggunakan `expected_version` yang sudah tidak sesuai dengan versi terbaru di backend.
+
+Untuk konflik tersebut, response menggunakan error code `PREFERENCES_VERSION_CONFLICT` dan menyertakan preferensi terbaru yang tersimpan di backend pada `details.current_preferences`.
+
 ## 15. Pagination, Filtering, and Sorting
 
 Endpoint koleksi dapat menggunakan cursor pagination.
@@ -1669,6 +1819,15 @@ Validasi JWT saja tidak cukup untuk memastikan perangkat masih aktif.
 Backend tidak boleh hanya mengandalkan identitas role yang dikirim klien.
 
 Hak akses ditentukan dari session tervalidasi dan hubungan resource di sisi server.
+
+**Authorization Preferensi Role**
+
+- Endpoint preferensi menggunakan role yang terikat pada session aktif.
+- Backend menentukan akun dan perangkat dari session terautentikasi.
+- Klien tidak boleh menentukan atau mengganti pemilik preferensi melalui request body.
+- Perangkat hanya dapat membaca dan memperbarui preferensi role yang memiliki session valid pada perangkat tersebut.
+- Perubahan preferensi harus divalidasi terhadap status perangkat dan session.
+- Backend harus mencegah akses silang terhadap preferensi role lain.
 
 ### 16.3 Device Identity Security
 
@@ -1793,6 +1952,9 @@ Detail berikut diselesaikan pada tahap implementasi tanpa mengubah keputusan das
 | Device Binding | Algoritma key, public key, challenge-response, dan rotasi. |
 | Primary Device | Alur administratif untuk penetapan dan penggantian primary device. |
 | Sessions | Detail response dan token rotation ketika pergantian role. |
+| Preferences | Detail default Appearance dan Color Theme yang digunakan ketika role belum memiliki record preferensi. |
+| Preferences | Kebijakan resolusi konflik ketika perubahan offline bertabrakan dengan perubahan dari perangkat lain. |
+| Preferences | Detail sinkronisasi lokal, antrean perubahan tertunda, dan pemulihan setelah koneksi kembali tersedia. |
 | Token | Absolute lifetime dan idle timeout refresh token. |
 | Home | Field dan struktur response Home final. |
 | Notifications | Daftar final notification types dan format metadata. |

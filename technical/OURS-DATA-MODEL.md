@@ -45,7 +45,7 @@ Rancangan mengikuti keputusan produk berikut:
 6. Jangan menyamakan akun Google, role aktif, perangkat, dan sesi.
 7. Hitung kuota berdasarkan perangkat unik, bukan jumlah sesi role.
 8. Pisahkan lokasi terkini dari riwayat lokasi yang disimpan secara eksplisit.
-9. Backend merupakan sumber kebenaran untuk otorisasi dan data bersama. Cache Android bukan sumber kebenaran.
+9. Backend merupakan sumber kebenaran untuk data bersama dan sinkronisasi antarperangkat. Android dapat menyimpan salinan lokal yang persisten untuk mendukung akses cepat dan penggunaan offline, tetapi perubahan lokal harus disinkronkan dan divalidasi oleh backend.
 10. Simpan token dalam bentuk hash apabila token perlu disimpan di database.
 11. Data yang berasal dari klien harus divalidasi ulang oleh backend.
 12. Data import harus memiliki identitas sumber dan mekanisme deduplikasi.
@@ -283,6 +283,57 @@ Aturan:
 - Token tidak boleh ditampilkan ke UI atau dicatat dalam log umum.
 - Token yang invalid tidak boleh digunakan untuk pengiriman berikutnya.
 - Perubahan token harus disinkronkan ke backend.
+
+### 3.7 `role_preferences`
+
+Menyimpan preferensi tampilan aplikasi untuk setiap role. Preferensi bersifat independen sehingga perubahan pada role Sakha tidak memengaruhi konfigurasi role Aya.
+
+Kolom konseptual:
+
+| Kolom | Keterangan |
+|---|---|
+| `id` | UUID primary key |
+| `google_account_id` | FK ke `google_accounts.id` |
+| `role` | Role pemilik preferensi: `sakha` atau `aya` |
+| `appearance` | Mode tampilan: `light`, `dark`, atau `system` |
+| `color_theme` | Tema warna: `skaya_blue` atau `pink` |
+| `version` | Nomor revisi preferensi untuk kontrol konflik sinkronisasi |
+| `updated_by_device_id` | FK ke `devices.id`, perangkat yang terakhir memperbarui preferensi |
+| `created_at` | Waktu record dibuat |
+| `updated_at` | Waktu perubahan terakhir berdasarkan waktu server |
+
+Aturan:
+
+- Setiap kombinasi `google_account_id + role` hanya memiliki satu record preferensi.
+- Setiap akun memiliki preferensi Sakha dan Aya secara independen.
+- `role` hanya menerima nilai `sakha` atau `aya`.
+- `appearance` hanya menerima nilai `light`, `dark`, atau `system`.
+- `color_theme` hanya menerima nilai `skaya_blue` atau `pink`.
+- Preferensi tidak melekat pada perangkat tertentu. Perangkat hanya menjadi sumber perubahan terakhir.
+- `updated_by_device_id` digunakan untuk kebutuhan audit dan tidak menentukan kepemilikan preferensi.
+- Backend menentukan akun dan perangkat berdasarkan sesi autentikasi. Klien tidak boleh menentukan `google_account_id` atau mengubah identitas perangkat melalui payload preferensi.
+- Backend memvalidasi bahwa perangkat yang melakukan perubahan masih aktif dan memiliki sesi untuk role terkait.
+- `version` bertambah setiap kali backend menerima perubahan preferensi yang berhasil.
+- `updated_at` ditentukan oleh server, bukan dipercaya dari timestamp perangkat.
+- Pembaruan harus mendukung optimistic concurrency agar perubahan dari perangkat yang menggunakan versi lama tidak menimpa perubahan yang lebih baru secara diam-diam.
+- Jika versi yang dikirim klien tidak sesuai dengan versi terbaru backend, backend mengembalikan konflik beserta versi preferensi terbaru.
+- Preferensi yang berubah ketika perangkat offline dapat disimpan secara lokal dan dimasukkan ke antrean sinkronisasi Android.
+- Ketika koneksi kembali tersedia, perubahan lokal disinkronkan menggunakan mekanisme version checking.
+- Perubahan lokal yang masih menunggu sinkronisasi tidak boleh langsung dianggap sebagai data backend yang sudah berhasil diperbarui.
+- Nilai awal preferensi mengikuti default produk yang ditetapkan pada desain aplikasi. Nilai default final tidak ditentukan oleh struktur tabel ini.
+
+**Cakupan preferensi**
+
+Preferensi yang disimpan pada entitas ini:
+
+| Pengaturan | Nilai |
+|---|---|
+| Appearance | `light`, `dark`, `system` |
+| Color Theme | `skaya_blue`, `pink` |
+
+Appearance dan Color Theme merupakan dua pengaturan independen. Perubahan salah satunya tidak mengubah nilai pengaturan lainnya.
+
+Preferensi ini berlaku pada seluruh tampilan aplikasi untuk role terkait, bukan hanya pada halaman atau komponen tertentu.
 
 ## 4. Notification Center
 
@@ -1068,6 +1119,7 @@ Aset dan animasi direncanakan menggunakan kombinasi vector (SVG yang dikonversi 
 ```mermaid
 erDiagram
   GOOGLE_ACCOUNTS ||--o{ DEVICES : registers
+  GOOGLE_ACCOUNTS ||--o{ ROLE_PREFERENCES : configures
   DEVICES ||--o{ DEVICE_ROLE_LABELS : has
   DEVICES ||--o{ DEVICE_KEYS : binds
   DEVICES ||--o{ ROLE_SESSIONS : owns
@@ -1134,6 +1186,25 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Index sesi berdasarkan `device_id`, `role`, dan `status`.
 - Index `fcm_device_tokens.device_id + status`.
 - Hash refresh token harus memiliki constraint keunikan sesuai strategi penyimpanan token.
+
+### Preferensi Role
+
+- Unique constraint pada `role_preferences.google_account_id + role`.
+- Check constraint `role_preferences.role` hanya menerima `sakha` atau `aya`.
+- Check constraint `role_preferences.appearance` hanya menerima `light`, `dark`, atau `system`.
+- Check constraint `role_preferences.color_theme` hanya menerima `skaya_blue` atau `pink`.
+- Foreign key `role_preferences.google_account_id` mengarah ke `google_accounts.id`.
+- Foreign key `role_preferences.updated_by_device_id` mengarah ke `devices.id` dan dapat bernilai null.
+- Index `role_preferences.google_account_id + role` untuk pengambilan preferensi berdasarkan akun dan role.
+- `version` harus berupa bilangan positif dan diperbarui secara atomik oleh backend.
+
+### Sinkronisasi Preferensi
+
+- Perubahan preferensi harus menggunakan optimistic concurrency berdasarkan `version`.
+- Backend hanya menerima pembaruan apabila versi yang diharapkan sesuai dengan versi terbaru.
+- Pembaruan yang berhasil menaikkan `version` dan memperbarui `updated_at` dalam satu operasi atomik.
+- Konflik versi tidak boleh menyebabkan perubahan terbaru di backend tertimpa secara diam-diam.
+- Sinkronisasi ulang dari perangkat harus memeriksa versi terbaru sebelum menerapkan perubahan yang tertunda.
 
 ### Notification Center
 
@@ -1204,6 +1275,9 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Proses import harus idempotent.
 - Perubahan status import dan batch harus konsisten.
 - Penulisan lokasi terbaru harus mencegah update lama menimpa data yang lebih baru.
+- Preferensi role harus memiliki satu record untuk setiap kombinasi akun dan role.
+- Pembaruan preferensi harus menggunakan pemeriksaan versi dan menaikkan `version` secara atomik.
+- Konflik sinkronisasi preferensi harus ditangani secara eksplisit dan tidak boleh menghasilkan lost update.
 
 ## 14. Keputusan dan Hal yang Masih Terbuka
 
@@ -1226,6 +1300,22 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Satu perangkat dapat memiliki label berbeda untuk masing-masing role.
 - Public key perangkat disimpan di backend, sedangkan private key tetap berada di Android Keystore.
 - Kehilangan key setelah reinstall memerlukan prosedur recovery, bukan registrasi perangkat baru secara otomatis.
+
+**Preferensi dan Personalisasi**
+
+- Ours menyediakan pengaturan Appearance dan Color Theme.
+- Appearance memiliki tiga pilihan: `light`, `dark`, dan `system`.
+- Color Theme memiliki dua pilihan: `skaya_blue` dan `pink`.
+- Appearance dan Color Theme merupakan pengaturan independen.
+- Preferensi disimpan secara terpisah untuk role Sakha dan Aya.
+- Perubahan preferensi satu role tidak mengubah preferensi role lainnya.
+- Preferensi disimpan di perangkat Android dan backend.
+- Penyimpanan lokal digunakan untuk penerapan langsung, akses cepat, serta dukungan perubahan ketika offline.
+- Backend menjadi sumber kebenaran untuk sinkronisasi antarperangkat.
+- Setiap perubahan preferensi yang diterima backend memiliki nomor versi.
+- Sinkronisasi menggunakan version checking untuk mencegah perubahan lama menimpa perubahan terbaru secara tidak terdeteksi.
+- Preferensi tidak terikat pada perangkat yang melakukan perubahan.
+- Nilai default awal mengikuti ketentuan desain produk.
 
 **Notification Center**
 
