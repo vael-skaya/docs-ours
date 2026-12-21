@@ -1492,12 +1492,12 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 14. Detail mekanisme transactional outbox atau penjadwalan pekerjaan background perlu dipastikan saat implementasi worker.
 15. Kebijakan target perangkat dan retry push notification untuk masing-masing fitur perlu ditentukan ketika fitur tersebut dikembangkan.
 16. Jalur pengiriman FCM untuk notifikasi `signal_received` perlu ditetapkan agar `notification_deliveries` dan `signal_deliveries` tidak mengirim push yang sama dua kali.
-18. Struktur final metadata Starred Messages dan constraint keunikannya.
-19. Detail status permintaan lokasi, termasuk diterima, ditolak, kedaluwarsa, dan gagal.
-20. Kebijakan heartbeat, grace period, dan penanganan sesi ketika perangkat target offline.
-21. Batas usia maksimum lokasi terbaru yang masih dianggap valid untuk tindakan Simpan lokasi.
-22. Detail constraint dan strategi transaksi ketika membuat snapshot lokasi agar tidak terjadi penyimpanan ganda akibat request berulang.
-23. Kebijakan pembatasan ukuran dan jumlah record riwayat lokasi jika diperlukan pada skala penggunaan mendatang.
+17. Struktur final metadata Starred Messages dan constraint keunikannya.
+18. Detail status permintaan lokasi, termasuk diterima, ditolak, kedaluwarsa, dan gagal.
+19. Kebijakan heartbeat, grace period, dan penanganan sesi ketika perangkat target offline.
+20. Batas usia maksimum lokasi terbaru yang masih dianggap valid untuk tindakan Simpan lokasi.
+21. Detail constraint dan strategi transaksi ketika membuat snapshot lokasi agar tidak terjadi penyimpanan ganda akibat request berulang.
+22. Kebijakan pembatasan ukuran dan jumlah record riwayat lokasi jika diperlukan pada skala penggunaan mendatang.
 
 ## 15. Dokumen Terkait
 
