@@ -561,7 +561,6 @@ Hal berikut masih memerlukan pembahasan atau pengujian:
 - Constraint database final untuk memastikan satu pesan hanya memiliki satu status starred per role.
 - Detail endpoint untuk menambah dan menghapus tanda bintang.
 - Detail endpoint dan mekanisme pengambilan daftar Starred Messages berdasarkan role aktif.
-- Penanganan metadata starred dari arsip WhatsApp apabila format sumber menyediakannya.
 - Tampilan dan navigasi halaman Starred Messages.
 - Penanganan metadata starred dari arsip WhatsApp apabila format sumber menyediakannya.
 - Struktur penyimpanan dan endpoint untuk menambah atau menghapus tanda bintang.

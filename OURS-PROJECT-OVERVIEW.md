@@ -447,7 +447,7 @@ Arah fitur yang ingin dieksplorasi:
 - **Music Metadata:** menyimpan atau menampilkan informasi seperti judul, artis, album, artwork, lirik, durasi, dan metadata lain jika tersedia.
 - **Playlist:** membuat, melihat, dan mengelola playlist.
 - **Shared Music Activity:** Sakha dan Aya dapat mengetahui musik yang sedang diputar satu sama lain.
-- **Playlist Visibility:** Sakha dan Aya dapat melihat playlist yang dimiliki satu sama lain.
+- **Playlist Ownership:** playlist dikelola secara terpisah berdasarkan role. Playlist milik Sakha hanya tersedia pada role Sakha, sedangkan playlist milik Aya hanya tersedia pada role Aya.
 
 Sumber katalog musik, mekanisme pencarian, format file, penyimpanan, sinkronisasi aktivitas, dukungan lirik, dan mekanisme download belum ditentukan.
 

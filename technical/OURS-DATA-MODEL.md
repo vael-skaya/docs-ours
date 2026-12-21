@@ -1492,7 +1492,6 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 14. Detail mekanisme transactional outbox atau penjadwalan pekerjaan background perlu dipastikan saat implementasi worker.
 15. Kebijakan target perangkat dan retry push notification untuk masing-masing fitur perlu ditentukan ketika fitur tersebut dikembangkan.
 16. Jalur pengiriman FCM untuk notifikasi `signal_received` perlu ditetapkan agar `notification_deliveries` dan `signal_deliveries` tidak mengirim push yang sama dua kali.
-17. Cakupan kepemilikan Starred Messages: shared atau role-separated.
 18. Struktur final metadata Starred Messages dan constraint keunikannya.
 19. Detail status permintaan lokasi, termasuk diterima, ditolak, kedaluwarsa, dan gagal.
 20. Kebijakan heartbeat, grace period, dan penanganan sesi ketika perangkat target offline.
