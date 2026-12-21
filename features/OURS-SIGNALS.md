@@ -31,6 +31,18 @@ Setiap Signals memiliki:
 
 Routing Signals menggunakan `owner_role` dan perangkat utama (`is_primary`), bukan role yang sedang aktif pada perangkat.
 
+`owner_role` merupakan identitas kepemilikan perangkat yang ditetapkan ketika perangkat didaftarkan dan tidak berubah ketika pengguna berpindah active role.
+
+Setiap perangkat terdaftar dapat menggunakan role Sakha maupun Aya melalui sesi role masing-masing selama perangkat dan sesi tersebut masih memiliki otorisasi.
+
+Penentuan perangkat utama Signals tetap mengikuti `owner_role`, bukan role yang sedang digunakan pada perangkat ketika Signals dibuat atau diterima.
+
+Dengan demikian:
+- Perangkat dengan `owner_role = sakha` menjadi kandidat primary device untuk Signals yang ditujukan kepada Sakha.
+- Perangkat dengan `owner_role = aya` menjadi kandidat primary device untuk Signals yang ditujukan kepada Aya.
+- Pergantian active role tidak mengubah status primary device.
+- Sesi role yang digunakan untuk mengakses Signals tetap harus divalidasi oleh backend.
+
 ### 2.1 Perangkat Utama
 
 Setiap role memiliki satu perangkat utama yang ditetapkan melalui pengelolaan perangkat di sisi server atau website administratif Ours.
@@ -58,6 +70,13 @@ Contoh:
 Jika Sakha mengirim Signals kepada Aya, push notification hanya dikirim ke HP Aya yang berstatus primary.
 
 Notification Center tetap dapat diakses dari perangkat lain selama perangkat dan sesi role tersebut masih memiliki otorisasi.
+
+Perangkat utama hanya menentukan tujuan pengiriman push notification Signals. Status primary tidak membatasi perangkat lain yang memiliki otorisasi untuk membaca atau berinteraksi dengan Signals.
+
+Contohnya, jika HP Aya merupakan primary device untuk role Aya, sementara HP tambahan Aya juga memiliki sesi role Aya yang valid:
+- Push notification Signals hanya diarahkan ke HP Aya.
+- Signals tetap dapat dibuka melalui HP tambahan Aya.
+- Jika Signals ditandai sebagai `seen` melalui HP tambahan Aya, status tersebut berlaku untuk Signals yang sama dan tersinkronisasi pada perangkat lainnya.
 
 ### 2.2 Tidak Ada Perangkat Utama
 
@@ -192,6 +211,12 @@ Status `seen` merupakan status pada tingkat Signals, bukan status per perangkat.
 Signals dapat ditandai telah dilihat melalui sesi role penerima yang valid dari perangkat mana pun yang memiliki akses ke Ours. Push notification tetap hanya diarahkan ke perangkat utama.
 
 Backend harus memastikan bahwa hanya role tujuan yang dapat menandai Signals sebagai `seen`.
+
+Validasi dilakukan berdasarkan identitas role pada sesi yang telah diautentikasi oleh backend, bukan hanya berdasarkan `target_role` yang dikirim oleh klien.
+
+Perangkat yang digunakan tidak harus merupakan primary device. Namun, perangkat dan sesi role tersebut tetap harus terdaftar, aktif, dan memiliki otorisasi.
+
+Operasi penandaan `seen` harus idempotent. Permintaan berulang untuk Signals yang sudah berstatus `seen` tidak boleh menghasilkan perubahan status atau efek samping tambahan.
 
 Jika Signals sudah kedaluwarsa, operasi penandaan `seen` harus ditolak dan status tetap `expired`.
 
@@ -413,6 +438,20 @@ Untuk Signals, body push notification tetap netral:
 
 Payload ini berfungsi sebagai petunjuk untuk aplikasi, bukan sebagai sumber data utama.
 
+### 7.9 Integrasi Signals dengan Aplikasi Android
+
+Signals merupakan bagian dari pengalaman Jejak pada aplikasi Ours.
+
+Ketentuan integrasi:
+- Jejak menjadi nama tampilan fitur yang menggabungkan Whereabouts dan Signals.
+- Signals tetap menjadi domain fitur tersendiri meskipun diakses melalui bagian Jejak.
+- Pengguna dapat mengakses Signals melalui antarmuka Jejak tanpa menjadikan Signals sebagai item navigasi utama yang terpisah.
+- Notification Center tetap menjadi pusat notifikasi seluruh fitur Ours, termasuk Signals.
+- Membuka notifikasi Signals dapat mengarahkan pengguna ke resource Signals terkait apabila pengguna memiliki otorisasi.
+- Aplikasi harus mengambil status terbaru Signals dari backend, bukan mengandalkan payload FCM atau status lokal sebagai sumber kebenaran.
+
+Pergantian active role harus memperbarui data Signals yang ditampilkan sesuai role aktif. Data Signals milik role lain tidak boleh ditampilkan hanya karena perangkat yang digunakan sama.
+
 ## 8. Model Data Konseptual Signals
 
 ### 8.1 `signals`
@@ -508,6 +547,10 @@ Website administratif harus memiliki autentikasi dan otorisasi tersendiri. Opera
 - Backend menentukan target berdasarkan `target_role` dan perangkat utama yang ditetapkan server.
 - Backend tidak mempercayai `owner_role`, status primary, atau active role yang dikirim oleh klien sebagai dasar otorisasi.
 - Perangkat revoked tidak boleh menerima delivery baru.
+- Pencabutan perangkat harus menghentikan seluruh sesi role yang terkait dengan perangkat tersebut.
+- Perangkat revoked tidak dapat membaca Signals, menandai Signals sebagai `seen`, maupun mengakses Notification Center melalui sesi yang sudah dicabut.
+- Pencabutan perangkat tidak menghapus Signals, delivery record, atau notifikasi yang telah tersimpan.
+- Pencabutan perangkat tidak otomatis mengubah atau menghapus riwayat Signals yang sudah dibuat.
 - Payload push harus netral dan tidak mengungkap isi privat.
 - Detail Signals diambil melalui API setelah klien melakukan autentikasi dan otorisasi.
 - Token FCM tidak boleh dicatat dalam log plaintext.

@@ -119,13 +119,13 @@ verifikasi identitas biologis atau autentikasi personal yang kuat.
 - Setiap perangkat yang terdaftar otomatis dapat menggunakan role `sakha` dan `aya`.
 - Tidak menggunakan pairing code pada rancangan saat ini.
 - Setiap perangkat memiliki satu pemilik utama tetap (`sakha` atau `aya`), ditetapkan saat registrasi atau melalui administrasi server. Perangkat tetap dapat mengakses kedua role.
-- Pemilik utama, bukan role aktif, digunakan untuk menentukan target perangkat pada Whereabouts dan routing Signals.
+- `owner_role` digunakan untuk menentukan perangkat yang memenuhi syarat sebagai target Whereabouts dan Signals.
+- Whereabouts memungkinkan peminta memilih satu perangkat aktif dengan `owner_role` sesuai role tujuan. Jika hanya ada satu perangkat yang memenuhi syarat, perangkat tersebut dapat dipilih secara otomatis.
+- Signals menggunakan perangkat utama (`is_primary`) dari role tujuan sebagai target push notification.
+- Pergantian active role tidak mengubah `owner_role` maupun status primary perangkat.
 - Revoke administratif dari server mengakhiri seluruh sesi role pada perangkat, langsung membebaskan slot kuota, dan mempertahankan record perangkat untuk audit.
 
 Kuota dihitung berdasarkan perangkat unik, bukan jumlah sesi. Satu perangkat dengan dua sesi role tetap dihitung sebagai satu perangkat.
-
-Kuota dihitung berdasarkan perangkat unik, bukan jumlah sesi. Satu
-perangkat dengan dua sesi role tetap dihitung sebagai satu perangkat.
 
 ### 5.2 Sesi terpisah per role
 
@@ -148,6 +148,16 @@ Perilaku yang ditetapkan:
 Detail format access token, refresh token, rotasi, masa berlaku,
 penyimpanan token di Android, dan deteksi penyalahgunaan dibahas dalam
 `OURS-SECURITY.md`.
+
+Setiap sesi role memiliki konteks otorisasi sendiri meskipun berasal dari perangkat yang sama.
+
+Ketentuan:
+- Sesi `sakha` hanya memberikan konteks akses role Sakha.
+- Sesi `aya` hanya memberikan konteks akses role Aya.
+- Data dan preferensi yang dipisahkan berdasarkan role harus mengikuti sesi role yang sedang digunakan.
+- Perpindahan role tidak boleh menyebabkan data privat dari role sebelumnya terbawa ke konteks role tujuan.
+- Backend tetap memvalidasi sesi, status perangkat, dan otorisasi resource pada setiap operasi yang dilindungi.
+- Pencabutan salah satu perangkat mengakhiri seluruh sesi role yang terkait dengan perangkat tersebut.
 
 ### 5.3 Revoke dan pemulihan perangkat
 
@@ -296,33 +306,18 @@ hanya saat login.
 
 ### 7.4 Permintaan lokasi
 
-1.  Peminta memulai sesi pelacakan dari halaman Whereabouts; backend
-    membuat request awal dengan expiry 5 menit dan mengirim pemicu FCM
-    ke satu perangkat target yang dipilih berdasarkan `owner_role`.
-2.  Perangkat target memvalidasi request, status perangkat, dan izin
-    lokasi. Jika diizinkan serta didukung kondisi Android, perangkat
-    memulai layanan lokasi yang sesuai (termasuk foreground service
-    bertipe `location` bila diperlukan) dengan notifikasi sistem yang
-    transparan.
-3.  Selama sesi aktif, perangkat mengirim lokasi ketika terjadi
-    perubahan jarak yang memenuhi ambang dan secara berkala setiap
-    3–5 detik.
-4.  Backend memperbarui satu `latest_location` per perangkat dan
-    meneruskan pembaruan kepada peminta agar peta dapat diperbarui.
-5.  Sesi dihentikan ketika peminta menghentikan pelacakan atau
-    meninggalkan halaman; perangkat target menghentikan layanan lokasi.
-6.  Riwayat permanen hanya dibuat ketika peminta melakukan tindakan
-    simpan secara eksplisit.
+1. Peminta memulai sesi pelacakan dari halaman Jejak (Whereabouts). Peminta menentukan role tujuan. Backend mencari perangkat aktif dengan `owner_role` yang sesuai. Jika terdapat satu perangkat, perangkat dapat dipilih otomatis. Jika terdapat beberapa perangkat, peminta memilih satu perangkat tujuan.
+2. Backend membuat request awal dengan expiry 5 menit dan mengirim pemicu FCM ke perangkat yang dipilih. Perangkat target memvalidasi request, status perangkat, sesi, dan izin lokasi. Jika diizinkan serta didukung kondisi Android, perangkat memulai layanan lokasi yang sesuai, termasuk foreground service bertipe `location` bila diperlukan, dengan notifikasi sistem yang transparan.
+3.  Selama sesi aktif, perangkat mengirim lokasi ketika terjadi perubahan jarak yang memenuhi ambang dan secara berkala setiap 3–5 detik.
+4.  Backend memperbarui satu `latest_location` per perangkat dan meneruskan pembaruan kepada peminta agar peta dapat diperbarui.
+5. Sesi dihentikan ketika peminta menghentikan pelacakan, meninggalkan halaman, atau sesi berakhir. Backend memperbarui status sesi dan memberi tahu perangkat target agar menghentikan layanan lokasi. Perangkat target juga harus menghentikan layanan ketika menerima perintah penghentian atau mendeteksi bahwa sesi sudah tidak valid.
+6.  Riwayat permanen hanya dibuat ketika peminta melakukan tindakan simpan secara eksplisit.
 
-Expiry 5 menit hanya berlaku untuk request awal yang belum mendapat
-respons, bukan durasi maksimum sesi yang sudah berjalan. Pelacakan
-background/layar terkunci tunduk pada izin, foreground service,
-network availability, battery optimization, dan pembatasan Android atau
-produsen perangkat. Keberhasilan dan interval 3–5 detik tidak dapat
-dijamin pada semua kondisi. Jika perangkat offline atau tidak dapat
-memproses request, aplikasi harus menampilkan keadaan gagal/tertunda
-yang jujur. IP-based location, jika kelak digunakan, harus ditandai
-sebagai perkiraan dengan akurasi rendah dan tidak disamakan dengan GPS.
+Expiry 5 menit hanya berlaku untuk request awal yang belum mendapat respons, bukan durasi maksimum sesi yang sudah berjalan. Pelacakan background/layar terkunci tunduk pada izin, foreground service, network availability, battery optimization, dan pembatasan Android atau produsen perangkat. Keberhasilan dan interval 3–5 detik tidak dapat dijamin pada semua kondisi. Jika perangkat offline atau tidak dapat memproses request, aplikasi harus menampilkan keadaan gagal/tertunda yang jujur. IP-based location, jika kelak digunakan, harus ditandai sebagai perkiraan dengan akurasi rendah dan tidak disamakan dengan GPS.
+
+Pemilihan perangkat Whereabouts tidak bergantung pada status primary device. Perangkat yang dipilih harus memiliki `owner_role` sesuai role tujuan dan masih terdaftar aktif.
+
+Pemilihan satu perangkat untuk Whereabouts hanya berlaku pada sesi pelacakan tersebut. Pemilihan ini tidak mengubah konfigurasi perangkat utama yang digunakan oleh Signals.
 
 ### 7.5 Media privat
 
@@ -356,18 +351,24 @@ ulang state penting melalui HTTP API setelah tersambung kembali.
 
 Modul fitur direncanakan dipisahkan berdasarkan domain:
 
--   **Home:** ringkasan dan navigasi.
--   **Our Chats:** pembacaan arsip impor, bukan chat baru.
--   **Our Memories:** momen manual dan media.
--   **Signals:** notifikasi sinyal sederhana, bukan chat.
--   **Whereabouts:** permintaan lokasi on-demand dan penyimpanan riwayat
-    secara eksplisit.
--   **Music:** pemutar, pencarian, metadata, konten yang sah, dan
-    playlist.
--   **Games:** permainan multiplayer dan sinkronisasi state.
--   **App Update:** pemeriksaan versi dan alur instalasi APK yang
-    dikonfirmasi pengguna.
--   **Personalization:** tema dan preferensi tampilan.
+- **Home:** pusat informasi, ringkasan aktivitas, navigasi, mini player, dan akses menuju fitur lainnya.
+- **Jejak:** area antarmuka yang mengintegrasikan Whereabouts dan Signals. Kedua fitur tetap memiliki domain dan aturan bisnis tersendiri.
+- **Our Chats:** pembacaan arsip percakapan yang diimpor, bukan chat baru.
+- **Our Memories:** momen manual dan media.
+- **Music:** pemutar musik, pencarian, metadata, konten yang sah, dan playlist.
+- **Games:** katalog dan pengalaman permainan, termasuk multiplayer dan sinkronisasi state.
+- **App Update:** pemeriksaan versi dan alur instalasi APK yang dikonfirmasi pengguna.
+- **Personalization:** tema dan preferensi tampilan.
+
+Games dapat ditampilkan melalui bagian khusus pada Home dan halaman katalog Games. Games bukan item navigasi utama tersendiri pada bottom navigation.
+
+Navigasi utama Android terdiri dari:
+- Home
+- Jejak
+- Musik
+- Settings
+
+Integrasi antarmuka tidak mengharuskan seluruh fitur berbagi domain backend atau model data yang sama.
 
 Fitur selain fondasi v0.1 tidak otomatis masuk ke rilis awal.
 
@@ -425,8 +426,7 @@ penghapusan data masih perlu dirinci dalam dokumen Security.
 -   MinIO untuk object/media storage.
 -   FCM untuk push notification.
 -   WebSocket / Socket.IO untuk kebutuhan realtime.
--   Satu Google Account digunakan bersama dan diverifikasi melalui
-    allowlist.
+-   Satu Google Account digunakan bersama dan diverifikasi melalui allowlist.
 -   Role aktif adalah konteks terpisah dari identitas Google.
 -   Setiap perangkat dapat memiliki sesi Sakha dan Aya secara terpisah.
 -   Maksimal empat perangkat unik aktif secara keseluruhan.
@@ -435,11 +435,15 @@ penghapusan data masih perlu dirinci dalam dokumen Security.
 -   Tidak ada alur logout pengguna pada penggunaan normal; sesi dipertahankan otomatis selama valid.
 -   Revoke administratif membebaskan slot kuota dan mencabut kedua sesi perangkat.
 -   Our Chats adalah arsip impor, bukan chat baru.
--   Whereabouts dimulai secara on-demand; selama sesi aktif lokasi
-    diperbarui berdasarkan perubahan jarak dan secara berkala setiap
-    3–5 detik, dengan tunduk pada batasan Android. Riwayat permanen
-    memerlukan tindakan simpan secara eksplisit.
+-   Whereabouts dimulai secara on-demand; selama sesi aktif lokasi diperbarui berdasarkan perubahan jarak dan secara berkala setiap 3–5 detik, dengan tunduk pada batasan Android. Riwayat permanen memerlukan tindakan simpan secara eksplisit.
 -   APK update memerlukan konfirmasi melalui Android Package Installer.
+- Jejak merupakan nama tampilan yang mengintegrasikan Whereabouts dan Signals; identitas internal Whereabouts tetap `whereabouts`.
+- Whereabouts menggunakan pemilihan satu perangkat aktif berdasarkan `owner_role`, bukan primary device.
+- Signals menggunakan primary device berdasarkan `owner_role` sebagai target push notification.
+- Perangkat non-primary tetap dapat mengakses Signals melalui sesi role yang valid.
+- Starred Messages pada Our Chats direncanakan sebagai metadata terpisah dari isi pesan sumber; cakupan kepemilikannya masih menunggu keputusan final.
+- Appearance dan Color Theme disimpan secara terpisah untuk masing-masing role.
+- Games diakses melalui Home dan katalog Games, bukan melalui item bottom navigation tersendiri.
 
 ### Belum ditentukan (TBD)
 

@@ -646,7 +646,6 @@ Kolom konseptual:
 | `message_timestamp` | Timestamp yang telah dinormalisasi untuk penggunaan internal |
 | `dedupe_fingerprint` | Fingerprint deterministik pesan |
 | `source_occurrence` | Pembeda pesan identik dalam konteks sumber |
-| `is_starred` | Status pesan dibintangi; default `false` |
 | `metadata` | Metadata tambahan dalam JSONB |
 | `created_at` | Waktu record dibuat |
 
@@ -659,11 +658,14 @@ Aturan:
 - Pesan sistem WhatsApp dapat menggunakan `sender_role = system`.
 - Pesan dari pengirim yang tidak cocok dengan kedua pemetaan tidak boleh secara otomatis dianggap berasal dari Sakha atau Aya.
 - `content_text` boleh null untuk pesan yang tidak memiliki isi teks.
-- `is_starred` disiapkan sejak awal agar fitur starred messages dapat ditambahkan tanpa mengubah konsep penyimpanan dasar.
 - Pesan yang sama dari import ulang tidak boleh membuat record baru apabila identitas sumbernya dapat dikenali sebagai duplikat.
 - `source_timestamp` harus mempertahankan informasi waktu sumber sebelum proses normalisasi.
 - `message_timestamp` digunakan untuk pengurutan dan tampilan setelah normalisasi.
 - Timestamp harus mempertimbangkan timezone sumber.
+- Status Starred Messages tidak disimpan langsung pada record pesan.
+- Metadata bintang dikelola melalui entitas terpisah agar perubahan status tidak mengubah data sumber pesan.
+- Setiap metadata bintang harus merujuk pada pesan yang valid.
+- Cakupan kepemilikan metadata bintang masih menunggu keputusan final.
 
 ### 6.3 Parsing dan Import
 
@@ -719,15 +721,34 @@ Strategi fingerprint final harus divalidasi menggunakan arsip WhatsApp nyata, te
 
 ### 6.5 Starred Messages
 
-Setiap record pesan memiliki:
+Starred Messages merupakan metadata tambahan yang dikelola Ours untuk menandai pesan tertentu.
 
-`is_starred BOOLEAN NOT NULL DEFAULT FALSE`
+Metadata ini dipisahkan dari `chat_messages` agar status bintang tidak mengubah data asli hasil import.
 
-Status ini menjadi dasar fitur membintangi pesan.
+#### `chat_message_stars`
 
-Operasi perubahan status starred harus tetap melalui backend dan memeriksa hak akses terhadap pesan terkait.
+Entitas konseptual untuk menyimpan status bintang pada pesan.
 
-Endpoint khusus starred messages mengikuti kontrak API ketika fitur tersebut diimplementasikan.
+Kolom konseptual:
+
+| Kolom | Keterangan |
+|---|---|
+| `id` | UUID primary key |
+| `message_id` | FK ke `chat_messages.id` |
+| `created_at` | Waktu pesan ditandai |
+| `updated_at` | Waktu perubahan terakhir |
+
+Ketentuan:
+
+- Satu pesan dapat memiliki metadata bintang atau tidak.
+- Operasi membintangi dan membatalkan bintang tidak mengubah isi pesan, pengirim, maupun timestamp sumber.
+- Status bintang harus tetap tersedia setelah aplikasi ditutup dan dibuka kembali.
+- Status bintang tidak boleh disimpulkan dari isi teks pesan.
+- Metadata sumber dari WhatsApp dapat dievaluasi secara terpisah dan tidak otomatis menjadi status bintang Ours.
+- Operasi perubahan harus memvalidasi hak akses terhadap pesan terkait.
+- Cakupan kepemilikan metadata masih TBD: role-separated atau shared.
+
+Struktur final, constraint keunikan, dan relasi kepemilikan akan ditentukan setelah cakupan Starred Messages dikunci.
 
 ### 6.6 Batas Fitur Our Chats
 
@@ -944,6 +965,7 @@ Kolom konseptual:
 |---|---|
 | `id` | UUID primary key |
 | `requested_by_role` | Role yang meminta lokasi |
+| `target_role` | Role pemilik perangkat yang diminta: `sakha` atau `aya` |
 | `target_device_id` | FK ke perangkat target |
 | `status` | Status permintaan |
 | `requested_at` | Waktu permintaan |
@@ -962,13 +984,18 @@ Status potensial:
 
 Aturan:
 
-- Perangkat target ditentukan berdasarkan `owner_role`.
-- Jika hanya ada satu perangkat aktif pada role tujuan, perangkat dapat dipilih otomatis.
-- Jika terdapat beberapa perangkat aktif, peminta memilih perangkat berdasarkan informasi pembeda.
+- `requested_by_role` ditentukan dari role session yang terautentikasi.
+- `target_role` menunjukkan role pemilik perangkat yang diminta.
+- `requested_by_role` dan `target_role` harus berbeda.
+- Perangkat target harus memiliki `owner_role` yang sama dengan `target_role`.
+- Jika hanya ada satu perangkat aktif yang memenuhi syarat, backend dapat memilihnya secara otomatis.
+- Jika terdapat beberapa perangkat aktif yang memenuhi syarat, peminta harus memilih satu perangkat.
+- Perangkat revoked atau tidak memenuhi syarat tidak boleh dipilih.
 - Active role perangkat target tidak mengubah `owner_role`.
-- Masa berlaku awal permintaan adalah lima menit.
+- Satu permintaan hanya memiliki satu perangkat target.
+- Masa berlaku awal permintaan adalah lima menit sejak `requested_at`.
+- Permintaan yang belum diterima dan dimulai sebelum expiry tidak dapat digunakan untuk memulai sesi.
 - Expiry permintaan awal bukan batas durasi sesi tracking yang sudah berhasil dimulai.
-- Whereabouts memilih satu perangkat target dan tidak mengirim permintaan ke seluruh perangkat dengan role yang sama.
 - Pemilihan perangkat Whereabouts berbeda dari routing Signals yang menggunakan primary device.
 
 ### 9.2 `tracking_sessions`
@@ -988,6 +1015,8 @@ Kolom konseptual:
 | `last_location_at` | Waktu update lokasi terakhir |
 | `stopped_at` | Waktu sesi dihentikan |
 | `stop_reason` | Alasan sesi berhenti, nullable |
+| `last_heartbeat_at` | Waktu heartbeat terakhir, nullable |
+| `last_location_received_at` | Waktu update lokasi terakhir diterima backend, nullable |
 | `created_at` | Waktu record dibuat |
 | `updated_at` | Waktu perubahan |
 
@@ -1008,6 +1037,16 @@ Aturan:
 - Sesi hanya dapat dihentikan oleh pihak yang berhak menurut kebijakan akses Whereabouts.
 - Perangkat target yang offline tidak dapat memberikan lokasi baru.
 - Lifecycle sesi, heartbeat, grace period, dan penanganan koneksi terputus perlu dirinci pada implementasi.
+- `target_device_id` harus sama dengan perangkat target pada `location_requests` terkait.
+- Sesi hanya dapat dibuat dari permintaan yang valid dan belum kedaluwarsa.
+- Satu permintaan hanya boleh menghasilkan satu sesi tracking.
+- Update lokasi hanya dapat diterima selama status sesi masih `active`.
+- Permintaan penghentian dari pihak yang berwenang harus mengubah status sesi di backend.
+- Setelah sesi dihentikan, backend tidak boleh menerima update lokasi baru untuk sesi tersebut.
+- Perangkat target harus diberi instruksi untuk menghentikan proses pengambilan lokasi.
+- Perangkat target juga wajib menghentikan proses tracking ketika mengetahui sesi tidak lagi valid.
+- `last_heartbeat_at` dan `last_location_received_at` merupakan informasi operasional yang berbeda.
+- Penanganan perangkat offline, heartbeat, dan grace period tidak boleh mengubah status sesi secara keliru hanya karena satu update terlambat.
 
 ### 9.3 `latest_locations`
 
@@ -1036,8 +1075,11 @@ Aturan:
 - Update baru menggantikan data lokasi terbaru sebelumnya.
 - Data ini bukan riwayat perjalanan.
 - Selama sesi tracking aktif, update dikirim ketika terjadi perubahan jarak yang bermakna dan secara berkala setiap 3–5 detik selama kondisi Android, jaringan, dan baterai memungkinkan.
-- Update terlambat harus ditangani agar data yang lebih lama tidak menimpa lokasi yang lebih baru.
-- IP-based location harus ditandai sebagai perkiraan berakurasi rendah.
+- Update lokasi hanya boleh memperbarui data jika berasal dari sesi tracking yang valid.
+- Backend menggunakan `received_at` sebagai waktu penerimaan dan `captured_at` sebagai waktu pengambilan lokasi.
+- Update yang lebih lama tidak boleh menimpa data terbaru yang telah diterima dan divalidasi.
+- Ketika sesi dihentikan, record lokasi terbaru tetap dapat tersedia sebagai lokasi terakhir yang diterima, tetapi tidak boleh ditampilkan sebagai lokasi yang sedang diperbarui.
+- Data lokasi terbaru bukan riwayat perjalanan dan tidak otomatis dipindahkan ke `saved_location_history`.
 - Koordinat presisi tidak boleh masuk ke log aplikasi umum.
 
 ### 9.4 `saved_location_history`
@@ -1052,6 +1094,10 @@ Kolom konseptual:
 | `location_request_id` | FK ke permintaan lokasi |
 | `tracking_session_id` | FK ke sesi tracking, nullable |
 | `device_id` | FK ke perangkat target |
+| `name` | Nama riwayat yang diberikan pengguna |
+| `altitude` | Ketinggian, nullable |
+| `speed` | Kecepatan, nullable |
+| `heading` | Arah pergerakan, nullable |
 | `latitude` | Koordinat latitude |
 | `longitude` | Koordinat longitude |
 | `accuracy_m` | Estimasi akurasi |
@@ -1065,15 +1111,20 @@ Kolom konseptual:
 Aturan:
 
 - Riwayat hanya dibuat melalui tindakan eksplisit **“Simpan pelacakan”**.
-- Update lokasi biasa tidak otomatis masuk ke riwayat permanen.
-- Sakha dapat menyimpan lokasi hasil pelacakan Aya dan hanya Sakha yang dapat melihat riwayat yang disimpannya. Aya berlaku sebaliknya.
+- Aplikasi wajib meminta konfirmasi sebelum menyimpan.
+- Pengguna wajib memberikan nama riwayat.
+- Backend tidak boleh membuat riwayat secara otomatis dari update lokasi biasa.
+- Riwayat terikat pada `saved_by_role`.
+- Sakha dapat menyimpan hasil pelacakan perangkat Aya, tetapi riwayat tersebut hanya dapat dilihat oleh Sakha. Aya berlaku sebaliknya.
 - Backend memeriksa `saved_by_role` pada setiap operasi baca, ubah visibilitas, dan pulihkan.
-- Tidak ada retensi otomatis pada rancangan awal.
-- Riwayat disimpan di server sampai ada tindakan penghapusan atau kebijakan administratif yang ditetapkan.
-- Aksi hapus dari aplikasi menerapkan soft hide (`hidden`), bukan menghapus record fisik.
-- Data yang disembunyikan dapat dipulihkan melalui perubahan status menjadi `active`.
+- Data yang disimpan mempertahankan koordinat, waktu pengambilan, accuracy, source, serta informasi lokasi lain yang tersedia.
+- Penyimpanan tidak boleh mengubah data lokasi asli.
+- Riwayat tidak memiliki penghapusan otomatis berdasarkan umur pada rancangan awal.
+- Aksi hide menerapkan soft hide (`hidden`), bukan penghapusan fisik.
+- Data yang disembunyikan dapat dipulihkan melalui restore menjadi `active`.
 - Soft hide tidak boleh membuat data terlihat oleh role lain.
-- Backup dan prosedur pemulihan data lokasi harus mengikuti kebijakan keamanan.
+- Koordinat riwayat dapat digunakan aplikasi untuk membuka lokasi melalui Google Maps.
+- Backup dan pemulihan data lokasi harus mengikuti kebijakan keamanan.
 
 ## 10. Music — Rencana Jangka Panjang
 
@@ -1139,6 +1190,7 @@ erDiagram
   TRACKING_SESSIONS ||--o{ SAVED_LOCATION_HISTORY : produces
 
   CHAT_IMPORTS ||--o{ CHAT_MESSAGES : imports
+  CHAT_MESSAGES ||--o| CHAT_MESSAGE_STARS : starred_by
   CONVERSATIONS ||--o{ CHAT_MESSAGES : contains
   CHAT_MESSAGES ||--o{ CHAT_MESSAGE_ATTACHMENTS : has
 
@@ -1226,7 +1278,9 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Index pesan berdasarkan `import_id`.
 - Unique fingerprint pesan dengan cakupan conversation dan identitas sumber yang telah ditetapkan.
 - Index attachment berdasarkan `message_id`.
-- Index pesan berdasarkan `is_starred` jika kebutuhan query starred messages membutuhkannya.
+- Unique constraint pada `chat_message_stars.message_id` apabila kebijakan final menetapkan satu metadata bintang per pesan.
+- Index `chat_message_stars.message_id` untuk pencarian metadata berdasarkan pesan.
+- Constraint kepemilikan pada metadata bintang harus mengikuti keputusan final cakupan Starred Messages.
 - Check constraint untuk `sender_role` dan status import.
 - Validasi bahwa `aya_username` dan `sakha_username` tidak kosong sebelum import diproses.
 
@@ -1251,15 +1305,23 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 ### Whereabouts
 
 - Index request lokasi berdasarkan `status + expires_at`.
+- Index request berdasarkan `requested_by_role + created_at`.
+- Index request berdasarkan `target_role + status`.
+- Index request berdasarkan `target_device_id + status`.
+- Unique constraint pada `tracking_sessions.location_request_id` agar satu permintaan hanya menghasilkan satu sesi.
 - Index tracking session berdasarkan `target_device_id + status`.
 - Index tracking session berdasarkan `requested_by_role + status`.
+- Index tracking session berdasarkan `status + last_heartbeat_at` untuk kebutuhan pemeriksaan sesi.
 - Unique constraint `latest_locations.device_id`.
-- Index latest location berdasarkan `captured_at`.
+- Index latest location berdasarkan `received_at`.
 - Index riwayat berdasarkan `saved_by_role + saved_at`.
 - Index riwayat berdasarkan `visibility_status`.
 - Check constraint latitude `-90..90`.
 - Check constraint longitude `-180..180`.
-- Check constraint untuk status sesi dan sumber lokasi.
+- Check constraint untuk role peminta dan role tujuan.
+- Check constraint untuk status request, sesi, dan sumber lokasi.
+- Validasi bahwa `target_role` berbeda dari `requested_by_role`.
+- Validasi bahwa perangkat target memiliki `owner_role` sesuai `target_role`.
 
 ### Integritas Transaksi
 
@@ -1361,7 +1423,9 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Import mendukung sumber file TXT dan teks yang ditempel langsung.
 - Import diproses secara asynchronous.
 - Fingerprint awal menggunakan SHA-256 atas representasi pesan kanonis.
-- Setiap pesan memiliki `is_starred` sejak awal.
+- Starred Messages disimpan sebagai metadata terpisah dari record pesan asli.
+- Status bintang tidak mengubah isi, pengirim, atau timestamp pesan.
+- Cakupan kepemilikan Starred Messages masih TBD.
 - Timestamp asli dan timestamp hasil normalisasi disimpan terpisah.
 - Pencocokan nama pengirim menggunakan exact match setelah trim dan Unicode NFC.
 
@@ -1373,6 +1437,17 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Riwayat hanya dibuat melalui tindakan **“Simpan pelacakan”**.
 - Riwayat lokasi hanya dapat dilihat oleh role yang menyimpannya.
 - Riwayat menggunakan soft hide dan restore.
+- Nama fitur yang ditampilkan kepada pengguna adalah Jejak, sedangkan identifier internal tetap `whereabouts`.
+- Pemilihan perangkat menggunakan `owner_role`, bukan primary device.
+- Jika terdapat beberapa perangkat yang memenuhi syarat, peminta memilih satu perangkat.
+- Satu sesi tracking hanya menggunakan satu perangkat target.
+- Masa berlaku awal permintaan lokasi adalah lima menit dan tidak menjadi batas durasi sesi yang sudah dimulai.
+- Update lokasi hanya diterima untuk sesi yang masih valid dan aktif.
+- Lokasi terbaru dipisahkan dari riwayat permanen.
+- Lokasi terakhir yang diterima dapat tetap tersedia setelah sesi berhenti, tetapi tidak boleh dianggap sebagai lokasi live.
+- Riwayat hanya disimpan melalui tindakan eksplisit “Simpan pelacakan”, setelah konfirmasi dan pemberian nama.
+- Riwayat terikat pada `saved_by_role` dan dapat disembunyikan serta dipulihkan tanpa penghapusan fisik.
+- Riwayat dapat dibuka melalui Google Maps.
 
 **Fitur mendatang**
 
@@ -1396,6 +1471,13 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 14. Detail mekanisme transactional outbox atau penjadwalan pekerjaan background perlu dipastikan saat implementasi worker.
 15. Kebijakan target perangkat dan retry push notification untuk masing-masing fitur perlu ditentukan ketika fitur tersebut dikembangkan.
 16. Jalur pengiriman FCM untuk notifikasi `signal_received` perlu ditetapkan agar `notification_deliveries` dan `signal_deliveries` tidak mengirim push yang sama dua kali.
+17. Cakupan kepemilikan Starred Messages: shared atau role-separated.
+18. Struktur final metadata Starred Messages dan constraint keunikannya.
+19. Detail status permintaan lokasi, termasuk diterima, ditolak, kedaluwarsa, dan gagal.
+20. Kebijakan heartbeat, grace period, dan penanganan sesi ketika perangkat target offline.
+21. Struktur penyimpanan riwayat apabila satu sesi menghasilkan banyak titik lokasi.
+22. Kebijakan apakah riwayat menyimpan seluruh titik lokasi sesi atau snapshot lokasi tertentu.
+23. Kebijakan pembatasan ukuran dan jumlah data riwayat lokasi.
 
 ## 15. Dokumen Terkait
 

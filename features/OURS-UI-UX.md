@@ -63,6 +63,38 @@ Ketika pengguna berpindah role, aplikasi memuat preferensi milik role yang sedan
 
 Preferensi disimpan di perangkat dan backend. Aplikasi menerapkan perubahan secara lokal terlebih dahulu, kemudian menyinkronkannya ke backend. Perubahan yang dibuat saat offline tetap disimpan dan dikirim ketika koneksi tersedia kembali.
 
+### 1.5 Ukuran dan Spacing Komponen
+
+Ours menggunakan sistem spacing yang konsisten agar jarak antar elemen terasa seimbang di berbagai halaman.
+
+Skala spacing dasar:
+
+| Token | Ukuran |
+|---|---:|
+| `space_1` | 4 dp |
+| `space_2` | 8 dp |
+| `space_3` | 12 dp |
+| `space_4` | 16 dp |
+| `space_5` | 20 dp |
+| `space_6` | 24 dp |
+| `space_8` | 32 dp |
+
+Pedoman ukuran komponen:
+
+| Komponen | Ukuran awal |
+|---|---:|
+| Minimum touch target | 48 × 48 dp |
+| Padding dalam card | 16 dp |
+| Card corner radius | 16–20 dp |
+| Jarak antar section | 24 dp |
+| Artwork pada halaman detail kategori musik | 100 × 100 dp |
+| Artwork pada item daftar musik | 48–56 dp |
+| Tinggi mini player | 64–72 dp |
+
+Ukuran tersebut merupakan pedoman awal, bukan batas mutlak. Penyesuaian diperbolehkan berdasarkan kebutuhan layout, kepadatan informasi, ukuran layar, dan aksesibilitas.
+
+Komponen yang memiliki fungsi serupa harus menggunakan ukuran dan proporsi yang konsisten di seluruh aplikasi.
+
 ## 2. Home dan mini player
 
 ### 2.1 Posisi
@@ -109,6 +141,123 @@ Notification Center menampilkan notifikasi sebagai riwayat aktivitas. Notifikasi
 Pengguna tidak dapat menghapus notifikasi individual maupun menghapus seluruh notifikasi melalui antarmuka. Notifikasi yang sudah dibaca tidak otomatis dihapus berdasarkan usia.
 
 Notifikasi yang berasal dari Signals tetap menjadi bagian dari riwayat meskipun Signal terkait sudah kedaluwarsa.
+
+### 2.5 Games pada Home
+
+Games menjadi salah satu bagian dari halaman Home dan tidak memiliki item tersendiri pada bottom navigation.
+
+Ketentuan tampilan:
+
+- Bagian Games menampilkan pilihan permainan yang tersedia.
+- Setiap permainan ditampilkan menggunakan kartu atau komponen visual yang sesuai dengan identitas Ours.
+- Kartu permainan memiliki identitas visual yang jelas sehingga pengguna dapat mengenali permainan sebelum membukanya.
+- Pengguna dapat membuka permainan langsung dari kartu yang dipilih.
+- Tindakan “Lihat semua” membuka halaman katalog Games.
+- Katalog menampilkan daftar permainan yang tersedia untuk dimainkan.
+- Permainan yang belum tersedia tidak boleh ditampilkan sebagai permainan aktif.
+
+Desain bagian Games harus tetap menyatu dengan struktur Home dan tidak mengambil perhatian secara berlebihan dari informasi utama lainnya.
+
+### 2.6 Navigasi Utama
+
+Bottom navigation Ours terdiri dari empat menu utama:
+
+1. Home.
+2. Jejak — mencakup Whereabouts dan Signals.
+3. Musik.
+4. Settings.
+
+Games tidak menjadi menu tersendiri pada bottom navigation. Pengguna mengaksesnya melalui Home dan katalog Games.
+
+Navigasi harus mempertahankan konsistensi posisi, ikon, label, dan feedback interaksi antarhalaman.
+
+### 2.7 Music Interface
+
+Halaman Musik menggunakan pendekatan modern minimalis dengan susunan konten yang nyaman untuk aktivitas mencari, menjelajahi, dan memutar musik.
+
+#### 2.7.1 Struktur halaman Musik
+
+Halaman Musik memiliki empat bagian utama:
+
+- **Untuk Kamu** (`for_you`)
+- **Koleksi** (`library`)
+- **Daftar Putar** (`playlists`)
+- **Unduhan** (`downloads`)
+
+Header Musik menyediakan akses ke tindakan:
+
+- Search.
+- Downloads.
+- Downloader.
+- Settings.
+
+Ikon tindakan ditempatkan pada area kanan header dan harus memiliki touch target yang memadai.
+
+Bagian Untuk Kamu tidak perlu menampilkan judul halaman tambahan yang mengulang label tab. Konten dapat langsung dimulai dari section musik yang relevan.
+
+#### 2.7.2 Untuk Kamu
+
+Halaman Untuk Kamu dapat menampilkan beberapa section:
+
+- Terakhir Ditambahkan.
+- Baru Diputar.
+- Paling Sering Diputar.
+- Unggulan.
+
+Setiap item lagu menampilkan:
+
+- Artwork.
+- Judul lagu.
+- Nama artis.
+
+Section Paling Sering Diputar juga menampilkan jumlah pemutaran setiap lagu, misalnya “Diputar 24 kali”.
+
+Section Unggulan dapat menampilkan beberapa lagu yang dipilih oleh sistem berdasarkan informasi aktivitas dan kriteria lain yang relevan. Frekuensi pemutaran dapat menjadi salah satu pertimbangan, tetapi bukan satu-satunya faktor.
+
+Unggulan ditampilkan dalam bentuk daftar vertikal. Tampilan awal menampilkan sekitar tiga item, kemudian konten berikutnya dimuat secara bertahap ketika pengguna menggulir.
+
+#### 2.7.3 Detail section musik
+
+Ketika pengguna membuka section seperti Terakhir Ditambahkan, Baru Diputar, atau Paling Sering Diputar, aplikasi menampilkan halaman detail berisi daftar lagu yang sesuai.
+
+Pedoman tampilan:
+
+- Artwork utama berukuran sekitar 100 × 100 dp.
+- Artwork ditempatkan di tengah bagian atas halaman.
+- Judul section ditampilkan di dekat artwork.
+- Daftar lagu berada di bawah informasi section.
+- Setiap item menampilkan artwork kecil, judul, dan artis.
+- Informasi tambahan seperti jumlah pemutaran ditampilkan jika relevan.
+
+Daftar lagu harus tetap mudah dipindai dan tidak membuat artwork maupun teks saling berebut ruang.
+
+#### 2.7.4 Koleksi dan sumber musik
+
+Koleksi menampilkan musik yang terdeteksi oleh Ours, termasuk musik dari folder yang dipilih pengguna di luar direktori musik Ours.
+
+Pengguna dapat menambahkan beberapa folder sumber musik. Antarmuka pemilihan folder harus memungkinkan pengguna menambahkan sumber secara bertahap tanpa mengharuskan seluruh musik berada dalam satu folder.
+
+Musik eksternal yang terdeteksi tetap dapat ditampilkan dan diputar tanpa harus dipindahkan secara otomatis ke penyimpanan Ours.
+
+Pengguna dapat menggunakan tindakan import jika ingin menyalin musik eksternal ke penyimpanan yang dikelola Ours.
+
+#### 2.7.5 Daftar Putar
+
+Halaman Daftar Putar menampilkan playlist yang dimiliki oleh role aktif.
+
+Playlist Favorit tersedia sebagai playlist sistem.
+
+Setiap playlist dapat menampilkan artwork atau representasi visual, nama playlist, dan informasi jumlah lagu jika tersedia.
+
+#### 2.7.6 Unduhan dan Downloader
+
+Halaman Unduhan menampilkan musik yang telah diunduh atau sedang diproses.
+
+Downloader memiliki tampilan pencarian dan hasil yang menampilkan informasi musik seperti artwork, judul, artis, dan sumber.
+
+Proses download harus memberikan feedback yang jelas mengenai status dan progres. Pengguna dapat memantau proses download tanpa harus tetap berada pada halaman Downloader.
+
+Detail interaksi dan status download dijelaskan lebih lanjut pada dokumentasi fitur Music.
 
 ## 3. Motion design
 
@@ -173,6 +322,18 @@ Ketentuan:
 - App icon tidak otomatis berubah mengikuti Color Theme yang dipilih pengguna.
 
 App icon merupakan bagian dari identitas merek Ours, sehingga tampilannya tetap konsisten baik pengguna memilih Skaya Blue maupun Pink.
+
+Warna aset launcher icon yang digunakan pada implementasi saat ini:
+
+- Bentuk biru: `#82A5DB`.
+- Bentuk coral/pink: `#F29B82`.
+- Background: `#FFFFFF`.
+
+Foreground menggunakan skala sekitar 65% dengan titik pusat sebagai acuan penempatan agar bentuk tidak terlalu memenuhi area Adaptive Icon.
+
+Warna launcher icon tersebut merupakan identitas aset aplikasi dan berbeda dari pilihan Color Theme di dalam aplikasi. Pengguna yang memilih Skaya Blue maupun Pink tetap menggunakan launcher icon yang sama.
+
+Implementasi aset dan struktur file Android dijelaskan lebih lanjut pada `technical/OURS-ANDROID.md`.
 
 ## 4. Games awal
 

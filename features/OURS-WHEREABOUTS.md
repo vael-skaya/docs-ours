@@ -6,7 +6,13 @@
 
 ## 1. Tujuan
 
-Whereabouts memungkinkan Sakha dan Aya memulai sesi pelacakan lokasi perangkat milik role yang dituju secara on-demand. Setelah dimulai secara eksplisit, lokasi diperbarui selama sesi aktif melalui perubahan jarak dan pembaruan berkala setiap 3–5 detik. Fitur tidak boleh berjalan diam-diam atau berlanjut setelah sesi dihentikan.
+**Jejak** merupakan nama tampilan fitur Whereabouts di dalam aplikasi Ours. Identifier internal fitur tetap menggunakan `whereabouts`.
+
+Jejak memungkinkan Sakha dan Aya memulai sesi pelacakan lokasi perangkat pasangan secara **on-demand**. Pelacakan hanya berlangsung setelah dimulai secara eksplisit dan selama sesi masih aktif.
+
+Selama sesi berlangsung, lokasi diperbarui berdasarkan perubahan jarak yang memenuhi ambang tertentu dan secara berkala setiap **3–5 detik**, selama izin, kondisi perangkat, dan jaringan memungkinkan.
+
+Jejak bukan fitur pelacakan tersembunyi. Pengguna harus dapat mengetahui kapan sesi pelacakan dimulai, sedang berlangsung, dan dihentikan.
 
 ## 2. Prinsip kepemilikan perangkat
 
@@ -18,13 +24,22 @@ Whereabouts memungkinkan Sakha dan Aya memulai sesi pelacakan lokasi perangkat m
 
 ## 3. Pemilihan target
 
-1. Peminta memilih role yang ingin dilacak.
-2. Backend mencari perangkat dengan `owner_role` sesuai role tujuan dan status perangkat masih aktif.
-3. Jika hanya ada satu perangkat aktif, perangkat tersebut dipilih otomatis.
-4. Jika ada beberapa perangkat aktif, aplikasi menampilkan pemilih perangkat. Informasi tampilan mencakup nama perangkat/model dan pembeda yang cukup, misalnya label perangkat atau waktu registrasi.
-5. Permintaan lokasi dibuat untuk satu perangkat terpilih, bukan broadcast ke seluruh perangkat.
+Pengguna memilih role pasangan yang ingin dilacak. Backend kemudian mencari perangkat terdaftar dengan `owner_role` sesuai role tujuan dan status perangkat masih aktif.
 
-Perangkat revoked tidak boleh muncul sebagai target. Revoke harus menonaktifkan kedua sesi role dan membuat request berikutnya ditolak.
+Ketentuan pemilihan:
+
+1. Pengguna memilih role tujuan yang ingin dilacak.
+2. Backend mengambil daftar perangkat aktif dengan `owner_role` sesuai role tujuan.
+3. Jika hanya terdapat satu perangkat aktif, perangkat tersebut dapat dipilih secara otomatis.
+4. Jika terdapat beberapa perangkat aktif, aplikasi menampilkan pemilih perangkat agar pengguna dapat menentukan perangkat target.
+5. Informasi perangkat yang ditampilkan dapat mencakup nama perangkat, manufacturer, model, label perangkat, dan informasi pembeda lain yang relevan.
+6. Request lokasi hanya ditujukan kepada satu perangkat yang dipilih.
+
+Perangkat dengan status revoked tidak boleh ditampilkan sebagai target.
+
+Pemilihan perangkat Whereabouts tidak menggunakan aturan primary device milik Signals. Pengguna dapat memilih perangkat target secara eksplisit apabila terdapat beberapa perangkat yang tersedia.
+
+Backend tetap menjadi pihak yang memvalidasi kepemilikan perangkat, status registrasi, dan hak akses sebelum request dibuat.
 
 ## 4. Alur permintaan
 
@@ -37,6 +52,12 @@ Perangkat revoked tidak boleh muncul sebagai target. Revoke harus menonaktifkan 
 7. Selama sesi aktif, perangkat mengirim pembaruan ketika terjadi perubahan jarak yang memenuhi ambang tertentu **dan** secara berkala setiap **3–5 detik**.
 8. Backend memperbarui `latest_locations` untuk perangkat tersebut dan meneruskan pembaruan kepada peminta yang berwenang agar marker peta ikut bergerak.
 9. Sesi berakhir ketika peminta menghentikan pelacakan atau meninggalkan halaman pelacakan. Penghentian harus diberitahukan kepada perangkat target dan layanan lokasi dihentikan.
+
+Setiap sesi pelacakan harus memiliki identitas sesi yang dapat digunakan untuk menghubungkan request awal, pembaruan lokasi, dan proses penghentian sesi.
+
+Pembaruan lokasi harus dikaitkan dengan sesi yang valid. Backend harus menolak pembaruan yang berasal dari sesi yang telah dihentikan, kedaluwarsa, atau tidak lagi memiliki otorisasi.
+
+Penghentian sesi harus menghentikan pengiriman pembaruan lokasi berikutnya dan memerintahkan perangkat target menghentikan layanan lokasi yang digunakan untuk sesi tersebut.
 
 Masa berlaku 5 menit berlaku untuk permintaan awal yang belum memperoleh respons, bukan batas durasi sesi yang sudah berhasil dimulai. Sesi aktif dapat berjalan selama halaman pelacakan tetap aktif dan perangkat target masih dapat menjalankannya.
 
@@ -51,15 +72,30 @@ Jika perangkat offline, tidak memiliki izin, atau tidak dapat memperoleh lokasi 
 - Pembaruan dikirim berdasarkan perubahan jarak dan interval berkala 3–5 detik selama kondisi perangkat memungkinkan.
 - Lokasi terbaru bukan riwayat perjalanan dan tidak otomatis menjadi riwayat permanen.
 
+Lokasi terbaru hanya merepresentasikan posisi terakhir yang berhasil diterima backend selama sesi pelacakan. Data ini dapat diperbarui atau ditimpa oleh pembaruan berikutnya dan tidak otomatis menjadi riwayat permanen.
+
+Ketika sesi berakhir, lokasi terakhir tetap dapat tersedia sebagai informasi lokasi terbaru sesuai kebijakan penyimpanan sistem, tetapi tidak dianggap sebagai riwayat pelacakan yang disimpan secara eksplisit.
+
 ### Riwayat tersimpan
 
-- Riwayat hanya dibuat ketika role peminta secara eksplisit memilih **Simpan pelacakan**.
-- Sakha hanya dapat melihat riwayat yang disimpan oleh Sakha; Aya hanya dapat melihat riwayat yang disimpan oleh Aya.
-- Riwayat disimpan di server dalam PostgreSQL, bukan hanya di perangkat lokal.
+Riwayat lokasi hanya dibuat ketika pengguna secara eksplisit memilih tindakan **Simpan pelacakan**.
+
+Sebelum penyimpanan dilakukan, pengguna harus memberikan konfirmasi dan nama lokasi untuk riwayat tersebut.
+
+Ketentuan:
+
+- Riwayat menyimpan informasi lokasi yang dipilih pengguna dari hasil pelacakan.
+- Informasi yang disimpan mencakup nama lokasi, koordinat, waktu pelacakan, tingkat akurasi, dan sumber lokasi jika tersedia.
+- Sakha hanya dapat mengakses riwayat yang disimpan oleh Sakha.
+- Aya hanya dapat mengakses riwayat yang disimpan oleh Aya.
+- Riwayat disimpan di server dalam PostgreSQL.
 - Tidak ada retensi otomatis yang ditetapkan.
-- Aksi hapus dari aplikasi mengubah status menjadi `hidden` (soft hide), bukan menghapus data fisik.
+- Aksi sembunyikan dari aplikasi mengubah status menjadi `hidden` (soft hide), bukan menghapus data fisik.
 - Data `hidden` dapat dipulihkan melalui aplikasi/server sesuai otorisasi.
 - Backend wajib memeriksa `saved_by_role` pada setiap operasi baca, hide, dan restore.
+- Lokasi tersimpan dapat dibuka menggunakan Google Maps berdasarkan koordinat yang tersimpan.
+
+Penyimpanan riwayat tidak boleh terjadi secara otomatis hanya karena sesi pelacakan selesai.
 
 ## 6. Privasi dan keamanan
 
@@ -71,6 +107,25 @@ Jika perangkat offline, tidak memiliki izin, atau tidak dapat memperoleh lokasi 
 - Hasil lokasi hanya dikembalikan kepada peminta yang berhak.
 - Perangkat target harus memvalidasi request dari backend.
 - Akses ke riwayat tidak boleh ditentukan hanya dari penyembunyian UI; backend menjadi enforcement point.
+
+### 6.1 Transparansi status pelacakan
+
+Antarmuka Jejak harus memberikan informasi yang jelas mengenai status aktivitas lokasi.
+
+Pengguna perlu dapat membedakan:
+
+- Request lokasi sedang dikirim.
+- Perangkat target sedang memproses request.
+- Sesi pelacakan sedang aktif.
+- Lokasi sedang diperbarui.
+- Pembaruan lokasi terhenti atau perangkat tidak tersedia.
+- Sesi pelacakan telah dihentikan.
+
+Informasi status harus mencerminkan kondisi yang diketahui sistem dan tidak boleh menampilkan perangkat seolah-olah sedang mengirim lokasi ketika pembaruan sudah terhenti.
+
+Ketika sesi dihentikan, aplikasi harus memberikan feedback bahwa pelacakan telah berakhir.
+
+Notifikasi foreground service pada perangkat target harus menjelaskan aktivitas lokasi yang sedang berlangsung sesuai ketentuan Android.
 
 ## 7. Status konseptual
 
@@ -86,6 +141,12 @@ Keputusan yang telah disepakati:
 - Selama sesi aktif, lokasi diperbarui berdasarkan perubahan jarak dan secara berkala setiap 3–5 detik.
 - Lokasi terbaru ditimpa pada `latest_locations`; riwayat permanen hanya dibuat melalui tindakan simpan yang eksplisit dan memerlukan konfirmasi serta nama lokasi.
 - Lokasi tersimpan dapat dibuka di Google Maps menggunakan koordinat.
+- Nama tampilan fitur adalah **Jejak**, sedangkan identifier internal tetap `whereabouts`.
+- Pengguna dapat memilih perangkat target ketika role tujuan memiliki lebih dari satu perangkat aktif.
+- Pemilihan perangkat target Jejak berbeda dari mekanisme primary device yang digunakan Signals.
+- Riwayat lokasi hanya dibuat melalui tindakan eksplisit “Simpan pelacakan” dengan konfirmasi dan nama lokasi.
+- Lokasi tersimpan dapat dibuka melalui Google Maps menggunakan koordinat.
+- Setiap sesi pelacakan harus memiliki identitas sesi untuk menghubungkan request, pembaruan lokasi, dan penghentian sesi.
 
 Hal yang masih perlu dirinci sebelum implementasi:
 - Ambang perubahan jarak, prioritas antara pembaruan berbasis jarak dan interval berkala, serta penanganan jitter GPS.

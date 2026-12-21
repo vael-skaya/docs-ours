@@ -139,26 +139,46 @@ Detail token, rotasi refresh token, dan mekanisme sesi dijelaskan lebih lanjut p
 
 ## 5. Home
 
-Home menjadi halaman utama Ours dengan pendekatan visual personal dan hangat.
+Home menjadi halaman utama Ours sekaligus pusat akses ke fitur-fitur yang relevan bagi Sakha dan Aya.
+
+Pendekatan visualnya menggunakan desain personal, hangat, modern, dan tidak terasa seperti dashboard administratif.
 
 Elemen yang direncanakan:
 
 - Sapaan atau informasi selamat datang.
 - Tanggal mulai hubungan.
 - Durasi hubungan yang dihitung secara dinamis.
-- Status pasangan.
-- Akses ke Whereabouts melalui tindakan “Lacak Aya”.
+- Status koneksi pasangan.
+- Akses ke Whereabouts (nama tampilan: **Jejak**) dan Signals.
 - Akses ke Our Chats.
 - Akses ke Our Memories.
-- Akses ke Signals.
+- Bagian **Games** yang menampilkan permainan yang tersedia.
+- Mini Player ketika terdapat musik yang sedang diputar.
 - Ikon Notification Center dengan badge jumlah notifikasi belum dibaca.
-- Informasi aktivitas atau fitur lain yang nantinya relevan.
+- Informasi aktivitas atau fitur lain yang relevan.
 
 Tanggal mulai hubungan yang digunakan: **15 Agustus 2025**.
 
 Informasi “Terakhir terhubung” merujuk pada koneksi aplikasi ke server, bukan bukti bahwa seseorang sedang memegang atau menggunakan perangkat.
 
 Home tidak menampilkan teks seperti “Lokasi terakhir diperbarui 3 menit lalu”. Jika tidak ada informasi koneksi yang relevan, bagian status dapat disembunyikan atau ditampilkan dalam keadaan kosong.
+
+### 5.1 Integrasi Games
+
+Games ditampilkan sebagai salah satu bagian di halaman Home, bukan sebagai menu tersendiri pada bottom navigation.
+
+Ketentuan awal:
+
+- Home menampilkan pilihan permainan melalui kartu atau komponen yang sesuai dengan desain UI Ours.
+- Pengguna dapat membuka permainan langsung dari bagian Games.
+- Tindakan **“Lihat semua”** membuka halaman katalog Games di dalam aplikasi.
+- Katalog menampilkan permainan yang tersedia dan dapat dimainkan.
+- Permainan yang belum tersedia tidak boleh ditampilkan seolah-olah sudah dapat dimainkan.
+- Penambahan permainan baru tidak perlu mengubah struktur utama navigasi aplikasi.
+
+Games tetap merupakan domain fitur tersendiri. Pengelolaan sesi, status permainan, multiplayer, dan pemulihan koneksi tidak boleh membebani tanggung jawab utama halaman Home.
+
+Detail tampilan kartu, susunan katalog, dan mekanisme pemilihan permainan dapat ditentukan pada tahap desain UI-UX.
 
 ## 6. Fitur Utama
 
@@ -423,6 +443,45 @@ Permainan yang ingin dieksplorasi antara lain:
 - Ular Tangga.
 - Permainan lain yang dapat ditambahkan seiring perkembangan aplikasi.
 
+#### Integrasi dengan Home dan navigasi
+
+Games diakses melalui bagian Games pada halaman Home. Fitur ini tidak memiliki item tersendiri pada bottom navigation.
+
+Alur navigasi yang direncanakan:
+
+1. Pengguna membuka bagian Games pada Home.
+2. Pengguna memilih permainan yang tersedia untuk langsung membukanya.
+3. Pengguna dapat membuka katalog melalui tindakan “Lihat semua”.
+4. Dari katalog, pengguna memilih permainan yang ingin dimainkan.
+
+Katalog Games merupakan halaman internal Ours, bukan aplikasi atau website eksternal.
+
+Struktur navigasi utama tetap terdiri dari empat menu:
+
+- Home.
+- Jejak (Whereabouts dan Signals).
+- Musik.
+- Settings.
+
+Penambahan permainan baru dilakukan melalui modul Games tanpa perlu menambahkan menu navigasi utama baru.
+
+Permainan yang belum tersedia atau belum siap dimainkan harus memiliki status yang jelas dan tidak boleh memberikan kesan bahwa permainan tersebut sudah berfungsi.
+
+#### Arsitektur fitur
+
+Games dikembangkan sebagai domain fitur yang terpisah dari Home.
+
+Home bertanggung jawab menampilkan akses dan informasi ringkas, sedangkan modul Games menangani:
+
+- Katalog dan informasi permainan.
+- Sesi permainan.
+- Status dan progres permainan.
+- Komunikasi multiplayer.
+- Sinkronisasi status permainan.
+- Penanganan koneksi terputus dan pemulihan sesi.
+
+Pemisahan ini bertujuan menjaga agar penambahan permainan tidak membuat struktur Home dan navigasi utama semakin kompleks.
+
 #### Prinsip aset dan performa
 
 Fitur Games harus dirancang agar ringan dan tidak membebani perangkat.
@@ -518,32 +577,90 @@ Host pembaruan, format manifest, skema versioning, dan detail implementasi belum
 
 ## 10. Personalisasi dan Design Direction
 
-Arah visual Ours adalah hangat, personal, sederhana, dan ringan.
+Arah visual Ours menggunakan pendekatan **Balanced Playful**: minimalisme modern sebagai fondasi, dengan karakter playful melalui ilustrasi, bentuk komponen, dan detail interaksi.
 
-Prinsip visual:
+Antarmuka harus tetap terlihat profesional, hangat, personal, dan nyaman digunakan. Elemen dekoratif tidak boleh mengganggu keterbacaan maupun fungsi utama aplikasi.
 
-- Warm ivory dan soft cream sebagai dasar warna.
-- Teks dengan warna gelap yang nyaman dibaca.
-- Permukaan dan sudut komponen yang membulat secara wajar.
-- Tipografi yang lembut dan mudah dibaca.
-- Animasi halus dan tidak berlebihan.
-- Menghindari tampilan dashboard SaaS yang kaku.
+### 10.1 Prinsip visual
 
-Pengguna direncanakan dapat memilih warna aksen masing-masing.
+- Modern minimalism sebagai dasar desain.
+- Ilustrasi cute dan profesional sebagai elemen pendukung.
+- Komponen dengan sudut membulat secara wajar.
+- Tata letak dan spacing yang seimbang, tidak terlalu padat maupun terlalu renggang.
+- Tipografi yang konsisten dan mudah dibaca.
+- Animasi transisi serta micro-interaction yang halus.
+- Shared-element transition digunakan ketika meningkatkan kesinambungan navigasi.
+- Tidak menggunakan gradient, blur dekoratif, glow, atau dekorasi berlebihan.
+- Tidak menggunakan emoji sebagai pengganti ikon antarmuka.
+- Menghindari pure white (`#FFFFFF`) dan pure black (`#000000`) sebagai warna utama permukaan aplikasi.
 
-Pilihan preset yang dipertimbangkan:
+### 10.2 Tipografi
 
-- Warm Ivory.
-- Soft Cream.
-- Navy Pastel.
-- Navy.
-- Pink.
-- Pink Pastel.
-- Custom.
+Typeface utama yang digunakan adalah **Plus Jakarta Sans**.
 
-Pilihan Custom dapat menggunakan HEX atau color picker. Penyimpanan preferensi pada tahap awal direncanakan secara lokal; sinkronisasi preferensi antarpengguna atau perangkat belum ditentukan.
+Tipografi harus memiliki hierarki yang jelas untuk judul, subjudul, isi, label, dan informasi sekunder. Ukuran, ketebalan, serta jarak antarbaris perlu disesuaikan dengan konteks komponen.
 
-Logo Ours direncanakan tersedia sebagai aset SVG/vector yang dibundel di APK sehingga tetap dapat digunakan secara offline. Sistem ikon dan logo final belum ditentukan.
+### 10.3 Appearance
+
+Pengguna dapat memilih mode tampilan:
+
+- `light`
+- `dark`
+- `system`
+
+Mode `system` mengikuti preferensi tampilan sistem Android.
+
+Light dan Dark menggunakan semantic color palette masing-masing. Warna latar, permukaan, teks, outline, dan elemen status harus disesuaikan agar tetap nyaman dibaca serta memiliki kontras yang memadai.
+
+Warna permukaan utama tidak menggunakan pure white atau pure black.
+
+### 10.4 Color Theme
+
+Ours menyediakan dua pilihan warna tema:
+
+| Theme | HEX |
+|---|---|
+| Skaya Blue | `#6A7BFF` |
+| Pink | `#FE0094` |
+
+Warna tema digunakan sebagai primary/accent color pada komponen dan interaksi yang relevan.
+
+Warna semantic seperti teks, latar, permukaan, status, error, dan success tetap mengikuti aturan desain serta kebutuhan kontras. Pemilihan Color Theme tidak boleh membuat informasi penting sulit dibaca.
+
+### 10.5 Personalisasi per role
+
+Appearance dan Color Theme merupakan dua pengaturan yang independen.
+
+Keduanya disimpan secara terpisah untuk masing-masing role:
+
+- Sakha memiliki preferensi Appearance dan Color Theme sendiri.
+- Aya memiliki preferensi Appearance dan Color Theme sendiri.
+- Mengubah preferensi Sakha tidak mengubah preferensi Aya, begitu pula sebaliknya.
+- Pergantian role memuat preferensi milik role yang sedang aktif.
+
+Preferensi disimpan secara lokal pada perangkat dan disinkronkan dengan backend agar dapat digunakan lintas perangkat.
+
+Penyimpanan lokal digunakan agar perubahan dapat langsung diterapkan tanpa harus menunggu respons server. Sinkronisasi dilakukan ketika koneksi tersedia, dengan mekanisme versioning dan penanganan konflik sesuai dokumentasi teknis.
+
+### 10.6 Identitas dan aset visual
+
+Logo dan ikon aplikasi Ours menggunakan konsep **Interlocking Shapes**, yaitu dua bentuk abstrak yang saling terhubung tetapi tetap mempertahankan identitas masing-masing.
+
+Konsep ini merepresentasikan dua individu yang terhubung dalam satu ruang bersama.
+
+Launcher icon menggunakan pendekatan Adaptive Icon Android dengan aset vector yang dibundel bersama aplikasi.
+
+Warna ikon yang digunakan saat ini:
+
+- Bentuk pertama: `#82A5DB`.
+- Bentuk kedua: `#F29B82`.
+- Background: `#FFFFFF`.
+
+Foreground icon menggunakan skala sekitar 65% dengan titik pusat sebagai acuan penempatan agar bentuk memiliki ruang kosong yang cukup di dalam adaptive icon.
+
+Launcher icon menggunakan identitas warna tetap dan tidak berubah otomatis ketika pengguna mengganti Color Theme aplikasi.
+
+Ikon antarmuka lainnya menggunakan aset lokal yang konsisten dengan identitas visual Ours. Aset harus tetap tersedia secara offline dan tidak bergantung pada pemuatan ikon dari layanan eksternal.
 
 ## 11. Arsitektur Penyimpanan dan Keamanan
 

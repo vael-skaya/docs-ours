@@ -74,7 +74,14 @@ mengirim parameter role yang berbeda.
 
 Perangkat merupakan instalasi aplikasi Ours yang telah terdaftar. Setiap perangkat memiliki satu `owner_role` tetap (`sakha` atau `aya`) yang ditentukan ketika registrasi atau melalui administrasi server.
 
-Setiap perangkat tetap dapat mengakses kedua role. `owner_role` hanya digunakan untuk menentukan target perangkat pada Whereabouts dan routing Signals, bukan menentukan role aktif.
+Setiap perangkat tetap dapat mengakses kedua role. `owner_role` merupakan atribut kepemilikan tetap perangkat dan tidak berubah ketika pengguna berganti role aktif.
+
+Penggunaan `owner_role` berbeda berdasarkan fitur:
+
+- Whereabouts: digunakan untuk menentukan perangkat yang memenuhi syarat sebagai target berdasarkan role tujuan. Jika terdapat beberapa perangkat aktif yang memenuhi syarat, pengguna dapat memilih perangkat target.
+- Signals: digunakan untuk menentukan perangkat primary yang menjadi target pengiriman push notification.
+
+Perangkat yang memiliki `owner_role` tertentu tetap dapat mengakses kedua role melalui sesi role masing-masing.
 
 Model, manufacturer, brand, dan fingerprint perangkat merupakan metadata pendukung, bukan bukti autentikasi tunggal.
 
@@ -337,14 +344,16 @@ Pemetaan pengirim merupakan konfigurasi untuk satu proses import, bukan identita
 
 ### 7.2 Signals
 
-Signals ditujukan kepada role tertentu.
-
-Backend menentukan perangkat penerima berdasarkan `owner_role`, bukan active role.
+Signals ditujukan kepada role tertentu dan menggunakan perangkat primary sebagai target pengiriman push notification.
 
 Ketentuan:
 
-- Hanya perangkat aktif dengan `owner_role` yang sesuai yang menjadi target.
-- Perangkat revoked tidak boleh menerima Signal.
+- Setiap perangkat memiliki `owner_role` tetap.
+- Perangkat primary ditentukan berdasarkan `owner_role`, bukan active role.
+- Hanya perangkat primary yang menjadi target push notification Signals.
+- Perangkat non-primary tetap dapat membaca Signals dan melakukan tindakan yang diizinkan apabila memiliki sesi role penerima yang valid.
+- Status Signals berlaku pada tingkat role, bukan hanya perangkat tertentu.
+- Perangkat revoked tidak boleh menerima push notification atau mengakses resource Signals.
 - Payload harus divalidasi berdasarkan jenis Signal.
 - Data privat tidak boleh dimasukkan ke payload push jika tidak diperlukan.
 - Status diterima FCM tidak boleh dianggap sebagai bukti bahwa pengguna telah melihat Signal.
@@ -355,16 +364,39 @@ Whereabouts merupakan fitur berbasis permintaan pengguna dan tidak boleh melakuk
 
 Ketentuan:
 
-- Permintaan lokasi harus memiliki konteks role peminta dan perangkat target.
-- Perangkat target ditentukan berdasarkan `owner_role`.
-- Backend memvalidasi sesi tracking dan perangkat sebelum menerima update lokasi.
+- Permintaan lokasi harus berasal dari tindakan pengguna yang jelas.
+- Backend menentukan perangkat target berdasarkan `owner_role` yang sesuai dengan role tujuan.
+- Jika hanya terdapat satu perangkat aktif yang memenuhi syarat, backend dapat memilih perangkat tersebut secara otomatis.
+- Jika terdapat beberapa perangkat aktif yang memenuhi syarat, pengguna harus dapat memilih perangkat target.
+- Pemilihan perangkat Whereabouts tidak bergantung pada perangkat primary Signals.
+- Satu sesi tracking hanya memiliki satu perangkat target.
+- Backend memvalidasi sesi tracking, perangkat, role, dan status permintaan sebelum menerima update lokasi.
+- Update lokasi hanya diterima dari sesi tracking yang valid dan aktif.
+- Perangkat target harus menghentikan layanan lokasi ketika sesi dihentikan atau tidak lagi valid.
 - Update lokasi tidak otomatis menjadi riwayat permanen.
-- Riwayat permanen hanya dibuat melalui tindakan eksplisit **“Simpan lokasi”**.
+- Riwayat permanen hanya dibuat melalui tindakan eksplisit **"Simpan pelacakan"**, disertai konfirmasi dan nama riwayat.
 - Riwayat hanya dapat dibaca, disembunyikan, dan dipulihkan oleh role yang menyimpannya.
 - Backend harus memeriksa `saved_by_role` pada setiap operasi terhadap riwayat.
 - Koordinat presisi tidak boleh dicatat dalam log umum.
-- IP-based location harus diberi label perkiraan dengan akurasi rendah.
+- Lokasi harus diperoleh melalui sumber lokasi perangkat yang memiliki izin sesuai kebijakan Android.
 - Aplikasi tidak boleh melewati permission Android atau menjalankan pelacakan tersembunyi.
+
+### 7.4 Starred Messages
+
+Starred Messages merupakan metadata Ours yang terhubung dengan pesan hasil import, bukan perubahan terhadap data pesan aslinya.
+
+Ketentuan:
+
+- Operasi star dan unstar harus memvalidasi akses terhadap pesan yang menjadi target.
+- Backend harus memastikan pesan tersebut merupakan bagian dari arsip yang dapat diakses oleh sesi peminta.
+- Client tidak boleh membuat metadata starred untuk pesan yang tidak dapat diaksesnya.
+- Operasi star dan unstar harus divalidasi berdasarkan sesi terautentikasi.
+- Pengubahan status starred tidak boleh mengubah isi pesan, pengirim, atau timestamp pesan asli.
+- Metadata starred harus dilindungi dari akses lintas role yang tidak diizinkan.
+- Backend harus mencegah pembuatan metadata duplikat sesuai aturan kepemilikan starred yang nantinya ditetapkan.
+- Data starred tidak boleh dianggap sebagai bukti bahwa pesan asli memiliki status starred pada WhatsApp.
+
+Cakupan kepemilikan Starred Messages, apakah shared atau role-separated, masih TBD.
 
 ## 8. Keamanan Komunikasi
 
@@ -414,11 +446,15 @@ Ketentuan:
 - Perangkat target mengikuti permission dan kebijakan Android.
 - Aplikasi tidak boleh melewati izin sistem atau melakukan pelacakan tersembunyi.
 - Jika perangkat offline, lokasi baru tidak dapat diperoleh melalui perangkat tersebut.
-- IP-based location, jika digunakan, harus diberi label perkiraan dengan akurasi rendah.
 - Hasil lokasi terbaru dapat memperbarui `latest_locations`.
-- Riwayat permanen hanya disimpan setelah pengguna memilih **“Simpan lokasi”**.
+- Riwayat permanen hanya disimpan setelah pengguna memilih **"Simpan pelacakan"**, memberikan konfirmasi, dan mengisi nama riwayat.
 - Riwayat terikat pada `saved_by_role`.
 - Riwayat hanya dapat dilihat oleh role yang menyimpannya.
+- Role yang menyimpan riwayat ditentukan oleh sesi terautentikasi di backend, bukan berdasarkan nilai `saved_by_role` yang dikirim client.
+- Role lain tidak boleh mengakses riwayat melalui manipulasi ID resource atau parameter request.
+- Hide merupakan penyembunyian riwayat, bukan penghapusan permanen.
+- Riwayat yang disembunyikan dapat dipulihkan oleh role pemiliknya.
+- Detail lokasi yang disimpan dapat digunakan untuk membuka koordinat melalui Google Maps.
 - Operasi hide dan restore harus memeriksa role pemilik riwayat.
 - Update lokasi biasa tidak otomatis masuk ke riwayat permanen.
 - Logging tidak boleh mencatat koordinat presisi kecuali terdapat kebutuhan operasional yang benar-benar dibenarkan dan dibatasi.
@@ -545,6 +581,19 @@ Masa retensi log, akses administrator, serta prosedur audit masih perlu ditetapk
 - [ ] APK release ditandatangani dengan key yang konsisten.
 - [ ] Update diverifikasi sebelum installer dibuka.
 - [ ] Backup dan secret production memiliki kontrol akses.
+- [ ] Pemilihan perangkat Whereabouts divalidasi berdasarkan `owner_role`.
+- [ ] Whereabouts tidak bergantung pada perangkat primary Signals.
+- [ ] Satu sesi Whereabouts hanya memiliki satu perangkat target.
+- [ ] Perangkat target menghentikan layanan lokasi ketika sesi tidak lagi valid.
+- [ ] Update lokasi hanya diterima dari sesi tracking aktif.
+- [ ] Riwayat lokasi memerlukan tindakan eksplisit, konfirmasi, dan nama.
+- [ ] Role pemilik riwayat ditentukan dan divalidasi oleh backend.
+- [ ] Hide dan restore riwayat hanya dapat dilakukan oleh role pemiliknya.
+- [ ] Perangkat non-primary dapat mengakses Signals sesuai otorisasi role.
+- [ ] Push notification Signals hanya diarahkan ke perangkat primary.
+- [ ] Operasi Starred Messages memvalidasi akses terhadap pesan sumber.
+- [ ] Metadata Starred Messages tidak dapat digunakan untuk memodifikasi pesan asli.
+- [ ] Metadata starred tidak dapat diakses lintas role tanpa otorisasi.
 
 ## 16. Hal yang Masih TBD
 
@@ -561,6 +610,12 @@ Masa retensi log, akses administrator, serta prosedur audit masih perlu ditetapk
 - Enkripsi backup dan prosedur pemulihan.
 - Verifikasi tanda tangan manifest update.
 - Prosedur respons insiden.
+- Cakupan kepemilikan Starred Messages: shared atau role-separated.
+- Constraint dan aturan unik metadata Starred Messages berdasarkan cakupan kepemilikannya.
+- Detail validasi dan idempotensi operasi star/unstar.
+- Kebijakan retensi dan penghapusan permanen riwayat lokasi.
+- Detail status permintaan dan sesi Whereabouts.
+- Mekanisme heartbeat, grace period, dan penanganan perangkat offline pada sesi Whereabouts.
 
 ## 17. Dokumen Terkait
 

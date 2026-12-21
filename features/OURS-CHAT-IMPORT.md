@@ -235,6 +235,9 @@ Aturan:
 - `created_at` harus dibuat oleh backend atau database, bukan dipercaya dari client.
 - Retry atau pemrosesan ulang tidak boleh mengubah `created_at` record yang sudah berhasil dibuat.
 - Waktu penyimpanan tidak boleh digunakan sebagai pengganti timestamp pesan ketika merender percakapan.
+- Pemrosesan ulang atau impor ulang tidak boleh mengganti `message_timestamp` dari pesan yang sudah berhasil disimpan.
+- Jika pesan yang sama ditemukan kembali melalui deduplikasi, record yang sudah ada harus dipertahankan tanpa membuat timestamp penyimpanan baru.
+- Koreksi timestamp hanya boleh dilakukan melalui mekanisme koreksi data yang eksplisit dan tercatat, bukan sebagai efek samping retry.
 
 Contoh:
 
@@ -261,6 +264,22 @@ Dengan demikian, meskipun percakapan diimpor pada tahun 2026, Ours Chat tetap me
 - Simpan nama file asli, ekstensi, MIME/type hasil identifikasi, ukuran jika tersedia, dan status pemrosesan.
 - Nama file asli hanya menjadi metadata dan tidak digunakan sebagai object key publik.
 - Lampiran yang tidak dapat diproses tetap dicatat sebagai metadata jika informasinya tersedia.
+
+### 4.7 Starred Messages
+
+Ours menyediakan kemampuan untuk menandai pesan yang diimpor sebagai pesan berbintang (starred messages).
+
+Penandaan bintang merupakan metadata yang dikelola oleh Ours dan tidak mengubah isi pesan asli dari arsip WhatsApp.
+
+Ketentuan awal:
+- Pesan yang valid dan tersimpan dapat ditandai sebagai starred.
+- Pengguna dapat membatalkan tanda bintang.
+- Status starred tidak boleh mengubah `message_timestamp`, `sender_role`, atau isi pesan.
+- Status starred harus tetap tersedia setelah aplikasi ditutup dan dibuka kembali.
+- Status starred tidak boleh disimpulkan hanya dari isi teks pesan.
+- Jika format sumber menyediakan metadata bintang yang dapat diidentifikasi secara andal, dukungan impor metadata tersebut harus dievaluasi secara terpisah.
+
+Cakupan kepemilikan starred messages dan struktur penyimpanannya masih menunggu keputusan lebih lanjut.
 
 ## 5. Alur Impor
 
@@ -533,6 +552,10 @@ Hal berikut masih memerlukan pembahasan atau pengujian:
 - Dukungan media tahap 2 dan tahap 3.
 - Kebijakan retensi arsip mentah setelah impor selesai.
 - Mekanisme pemulihan jika worker berhenti di tengah proses.
+- Kebijakan kepemilikan Starred Messages: apakah daftar bintang dipisahkan berdasarkan role atau menggunakan daftar bersama.
+- Penanganan metadata starred dari arsip WhatsApp apabila format sumber menyediakannya.
+- Struktur penyimpanan dan endpoint untuk menambah atau menghapus tanda bintang.
+- Tampilan dan navigasi halaman Starred Messages.
 
 ## 14. Dokumen Terkait
 

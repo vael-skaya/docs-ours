@@ -1226,42 +1226,84 @@ Cakupan halaman yang menampilkan mini player harus konsisten dengan struktur nav
 
 App icon Ours menggunakan konsep Interlocking Shapes dan harus diimplementasikan sebagai Android Adaptive Icon.
 
-## 35.1 Struktur File
+## 35.1 Konsep dan Struktur File
 
-Lokasi resource yang digunakan:
+App icon Ours menggunakan konsep **Interlocking Shapes**, yaitu dua bentuk loop membulat yang saling mengunci.
+
+Karakter visual ikon:
+
+- Loop pertama berwarna biru pastel `#82A5DB`.
+- Loop kedua berwarna coral `#F29B82`.
+- Background berwarna putih `#FFFFFF`.
+- Tidak menggunakan gradient, glow, maupun ornamen tambahan.
+- Ukuran visual logo disesuaikan menggunakan transformasi Vector Drawable.
+- Skala foreground yang digunakan saat ini adalah 65% dengan titik pusat transformasi `256,256`.
+
+Struktur resource yang digunakan:
 
 ```text
 app/src/main/res/
 ├── drawable/
-│   ├── ic_ours_foreground.xml
-│   └── ic_ours_background.xml
+│   └── ic_ours_foreground.xml
+│
+├── values/
+│   └── colors.xml
 │
 └── mipmap-anydpi-v26/
     └── ic_ours.xml
 ```
 
-Adaptive icon menggabungkan foreground dan background. Foreground harus memiliki safe area yang cukup agar bentuk utama tidak terpotong oleh mask launcher yang berbeda.
+`ic_ours_foreground.xml` berisi Vector Drawable yang menggambarkan kedua loop.
 
-Sediakan monochrome icon apabila mendukung themed icons pada Android yang relevan.
+`colors.xml` menyediakan warna background:
 
-## 35.2 Langkah Melalui Android Studio
+```xml
+<color name="ours_icon_background">#FFFFFF</color>
+```
 
-Cara yang direkomendasikan untuk menambahkan launcher icon:
+`ic_ours.xml` menggabungkan foreground dan background sebagai Android Adaptive Icon:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <background android:drawable="@color/ours_icon_background" />
+
+    <foreground android:drawable="@drawable/ic_ours_foreground" />
+
+</adaptive-icon>
+```
+
+Adaptive Icon memungkinkan launcher Android menerapkan mask sesuai bentuk ikon yang digunakan perangkat. Karena itu, foreground harus memiliki ruang aman yang cukup agar logo tidak terpotong.
+
+## 35.2 Pembuatan Resource melalui Android Studio
+
+Foreground dibuat menggunakan Vector Drawable XML.
+
+Langkah pembuatan:
 
 1. Buka project Ours di Android Studio.
-2. Pada panel Project, buka `app`.
-3. Klik kanan folder `res`.
-4. Pilih **New → Image Asset**.
-5. Pilih jenis asset **Launcher Icons (Adaptive and Legacy)**.
-6. Masukkan artwork foreground Interlocking Shapes.
-7. Tentukan background icon.
-8. Periksa preview pada beberapa bentuk mask launcher.
-9. Pastikan logo tidak terlalu dekat dengan batas safe area.
-10. Klik **Next**, kemudian **Finish**.
-11. Periksa resource icon yang dibuat pada folder `mipmap`.
-12. Pastikan `AndroidManifest.xml` menggunakan resource launcher icon yang benar.
+2. Buka `app/src/main/res/drawable/`.
+3. Klik kanan folder `drawable`.
+4. Pilih **New → Drawable Resource File**.
+5. Beri nama `ic_ours_foreground`.
+6. Pilih resource type `Drawable` dan root element `vector`.
+7. Masukkan kode Vector Drawable logo Ours.
 
-Contoh konfigurasi manifest:
+Untuk Adaptive Icon:
+
+1. Pastikan direktori `mipmap-anydpi-v26` tersedia.
+2. Jika direktori sudah ada, gunakan direktori tersebut tanpa membuat duplikat.
+3. Klik kanan direktori tersebut.
+4. Pilih **New → File** apabila opsi Android Resource File tidak tersedia.
+5. Buat file bernama `ic_ours.xml`.
+6. Masukkan struktur Adaptive Icon yang menghubungkan background dan foreground.
+
+Background ditentukan melalui resource warna `ours_icon_background` di `colors.xml`.
+
+## 35.3 Konfigurasi AndroidManifest
+
+Konfigurasi launcher icon pada `AndroidManifest.xml` harus mengarah ke resource Adaptive Icon:
 
 ```xml
 <application
@@ -1271,22 +1313,89 @@ Contoh konfigurasi manifest:
 </application>
 ```
 
-Nama resource harus disesuaikan dengan nama adaptive icon yang benar-benar dibuat.
+Atribut dan konfigurasi application lainnya harus tetap dipertahankan.
 
-## 35.3 Verifikasi
+## 35.4 Verifikasi App Icon
 
-Setelah icon ditambahkan:
+Setelah resource selesai dibuat:
 
-- Build aplikasi.
-- Install ulang atau update aplikasi pada perangkat pengujian.
-- Periksa ikon pada launcher.
-- Periksa bentuk adaptive icon pada beberapa mask.
-- Periksa tampilannya pada ukuran kecil.
+- Jalankan Build atau Make Project.
+- Pastikan tidak ada resource reference yang gagal ditemukan.
+- Install atau perbarui aplikasi pada perangkat pengujian.
+- Periksa ikon pada Home Screen.
+- Periksa tampilan pada berbagai bentuk mask launcher.
+- Periksa ukuran logo ketika ikon ditampilkan dalam ukuran kecil.
+- Pastikan jarak logo terhadap batas frame tetap nyaman.
 - Pastikan identitas ikon tidak berubah ketika Color Theme diganti.
-- Pastikan foreground dan background tidak memiliki elemen yang terpotong.
 
-XML icon awal yang pernah dibuat masih merupakan draft bentuk. Sebelum dipakai sebagai aset final, desain Interlocking Shapes harus diperhalus agar benar-benar menunjukkan dua bentuk yang saling mengunci, bukan hanya dua garis yang saling tumpang tindih.
+Skala foreground 65% merupakan konfigurasi visual yang digunakan pada rancangan saat ini dan dapat dievaluasi kembali jika ditemukan masalah clipping pada launcher tertentu.
+
+Dukungan launcher versi lama di luar Adaptive Icon Android 8.0/API 26 ke atas perlu disediakan melalui resource legacy apabila minimum Android SDK yang dipilih membutuhkannya.
 
 ---
+
+# 36. Home dan Integrasi Games
+
+## 36.1 Peran Halaman Home
+
+Home merupakan halaman utama Ours yang menjadi pusat akses ke aktivitas dan fitur penting.
+
+Home dapat menampilkan beberapa section yang memberikan akses cepat ke fitur tanpa harus menjadikan setiap fitur sebagai bagian dari bottom navigation.
+
+Konten Home direncanakan mencakup:
+
+- Sapaan personal.
+- Informasi hubungan yang relevan.
+- Akses cepat ke Jejak dan Signals.
+- Akses ke Ours Chat.
+- Akses ke Our Memories.
+- Section Games.
+- Informasi atau aktivitas lain yang relevan.
+- Notification Center.
+
+Susunan konten harus tetap memperhatikan prioritas informasi, keterbacaan, dan ruang layar.
+
+## 36.2 Games pada Home
+
+Games ditempatkan sebagai salah satu section pada halaman Home.
+
+Games tidak menjadi tab atau item tersendiri pada bottom navigation utama.
+
+Ketentuan:
+
+- Home menampilkan section Games sebagai akses cepat ke permainan.
+- Setiap permainan ditampilkan menggunakan komponen visual yang konsisten dengan design system Ours.
+- Pengguna dapat memilih permainan langsung dari Home.
+- Jika jumlah permainan bertambah, sediakan tindakan untuk membuka halaman katalog atau daftar seluruh permainan.
+- Halaman katalog Games dibuka melalui navigasi internal dari section Games, bukan melalui bottom navigation utama.
+- Permainan yang belum tersedia atau belum dapat dimainkan tidak boleh ditampilkan seolah-olah sudah aktif.
+
+## 36.3 Struktur dan Pengelolaan Games
+
+Games dikelola sebagai domain fitur tersendiri agar implementasi permainan tidak mencampur tanggung jawab dengan Home.
+
+Home hanya bertanggung jawab menampilkan akses dan informasi ringkas Games. Aturan permainan, sesi permainan, interaksi multiplayer, dan pengelolaan state menjadi tanggung jawab modul Games.
+
+Implementasi Games harus mempertimbangkan:
+
+- Pemisahan state permainan dari state Home.
+- Pengelolaan sesi permainan.
+- Sinkronisasi state apabila permainan mendukung multiplayer.
+- Penanganan koneksi terputus dan pemulihan sesi jika diperlukan.
+- Penggunaan resource secara efisien.
+- Kemampuan menambahkan permainan baru tanpa mengubah struktur utama Home secara besar-besaran.
+
+Detail aturan permainan, multiplayer, daftar permainan final, dan mekanisme teknis setiap permainan ditetapkan dalam dokumentasi Games tersendiri.
+
+## 36.4 Batasan Navigasi
+
+Games tidak mengubah struktur empat navigasi utama Ours:
+
+1. Home.
+2. Jejak (Whereabouts dan Signals).
+3. Musik.
+4. Settings.
+
+Membuka permainan dari Home tidak boleh menghilangkan atau merusak state navigasi utama yang sedang digunakan.
 
 **Catatan status:** Bagian ini merupakan pembaruan keputusan dan arah implementasi Android. Rekomendasi teknis yang belum dikonfirmasi harus divalidasi saat implementasi. Ketentuan fitur yang sudah ditetapkan tetap mengikuti keputusan proyek Ours.

@@ -1080,12 +1080,13 @@ Contoh representasi:
   "content": "Halo Aya",
   "message_type": "text",
   "sent_at": "2026-12-12T10:00:00+07:00",
-  "is_starred": false,
   "metadata": {}
 }
 ```
 
 Satu pesan yang berhasil diparsing menjadi satu record tersendiri.
+
+Status Starred Messages tidak menjadi bagian dari data sumber pesan hasil import. Informasi tersebut dikelola sebagai metadata terpisah oleh Ours dan tidak boleh mengubah isi, pengirim, atau timestamp pesan asli.
 
 ### 8.10 Duplicate Detection
 
@@ -1172,9 +1173,18 @@ Ketentuan:
 
 ### 8.14 Starred Messages
 
-Setiap record pesan memiliki `is_starred`, dengan nilai awal `false`.
+Starred Messages merupakan metadata tambahan yang dikelola Ours untuk menandai pesan tertentu.
 
-Status dapat diperbarui melalui endpoint pesan ketika fitur membintangi pesan diimplementasikan.
+Ketentuan:
+
+- Pengguna dapat menandai dan membatalkan tanda bintang pada pesan yang valid.
+- Perubahan status tidak mengubah isi pesan asli.
+- `message_timestamp`, `sender_role`, dan konten pesan tidak boleh berubah akibat operasi Starred Messages.
+- Status harus tetap tersedia setelah aplikasi ditutup atau dibuka kembali.
+- Status bintang tidak boleh disimpulkan dari isi teks pesan.
+- Metadata sumber dari arsip WhatsApp dapat dievaluasi secara terpisah dan tidak otomatis menjadi status Starred Messages Ours.
+
+Kontrak endpoint, struktur penyimpanan, dan cakupan kepemilikan metadata masih menunggu keputusan final.
 
 ### 8.15 Realtime Messaging
 
@@ -1398,6 +1408,12 @@ Ketentuan:
 - Status delivery FCM tidak menentukan status `seen`.
 - Jika Signals sudah melewati expiry, backend harus memperlakukannya sebagai `expired`, bukan `seen`.
 
+Akses Signals tidak dibatasi hanya untuk primary device.
+
+Perangkat secondary tetap dapat mengambil daftar dan detail Signals serta menandai Signals sebagai `seen`, selama perangkat memiliki session role penerima yang valid dan memenuhi pemeriksaan otorisasi backend.
+
+Status `seen` tetap berlaku pada tingkat role dan tersinkronisasi ke seluruh perangkat yang memiliki akses ke role tersebut.
+
 ### 9.8 Signal Delivery and Retry
 
 Setiap Signals memiliki satu delivery record untuk primary device tujuan.
@@ -1505,17 +1521,18 @@ Whereabouts menyediakan fitur permintaan dan pemantauan lokasi perangkat.
 
 Karakteristik:
 
-- Tracking bersifat on-demand.
-- Perangkat target ditentukan berdasarkan `owner_role`.
-- Jika hanya ada satu perangkat aktif pada role tujuan, perangkat dapat dipilih otomatis.
-- Jika terdapat beberapa perangkat, peminta memilih perangkat.
+- Nama fitur yang ditampilkan kepada pengguna adalah **Jejak**. Identifier internal API tetap menggunakan `whereabouts`.
+- Tracking bersifat on-demand dan dimulai melalui permintaan dari pengguna.
+- Perangkat target ditentukan berdasarkan `owner_role`, bukan `is_primary` atau active role.
+- Jika hanya ada satu perangkat aktif yang memenuhi role tujuan, perangkat dapat dipilih otomatis.
+- Jika terdapat beberapa perangkat aktif yang memenuhi role tujuan, peminta harus memilih salah satunya.
+- Satu sesi tracking hanya menggunakan satu perangkat target.
 - GPS atau fused location menjadi sumber lokasi utama.
-- IP fallback dapat digunakan sebagai estimasi berakurasi rendah.
-- Jika target offline, backend tidak dapat memperoleh lokasi baru.
+- Jika target offline atau tidak dapat memberikan lokasi, backend tidak boleh menganggap lokasi lama sebagai update terbaru.
 
 ### 10.2 Device Selection
 
-Pemilihan perangkat tidak menggunakan active role.
+Pemilihan perangkat target didasarkan pada `owner_role` yang sesuai dengan role tujuan.
 
 Backend menggunakan:
 
@@ -1523,11 +1540,19 @@ Backend menggunakan:
 - `installation_id`
 - Metadata perangkat
 - `owner_role`
-- Status perangkat dan session
+- Status perangkat
+- Status session dan kelayakan perangkat menerima permintaan lokasi
 
-Jika terdapat beberapa perangkat dengan `owner_role` yang sama, aplikasi menampilkan informasi pembeda seperti label dan model.
+Ketentuan:
 
-Perangkat Aya yang sedang menggunakan role Sakha tetap memiliki `owner_role = aya`.
+- `owner_role` bersifat tetap dan tidak berubah ketika perangkat berganti active role.
+- Perangkat yang sedang menggunakan role Sakha tetap dapat menjadi target untuk role pemilik perangkatnya, yaitu Sakha atau Aya sesuai `owner_role`.
+- Perangkat revoked atau tidak aktif tidak boleh ditawarkan sebagai target.
+- Jika hanya terdapat satu perangkat yang memenuhi syarat, perangkat dapat dipilih otomatis.
+- Jika terdapat lebih dari satu perangkat yang memenuhi syarat, aplikasi meminta pengguna memilih perangkat.
+- Informasi pembeda perangkat dapat mencakup label, manufacturer, dan model.
+- Satu permintaan hanya dapat menetapkan satu perangkat target.
+- Pemilihan perangkat Jejak tidak menggunakan primary device. Aturan primary device tetap berlaku secara terpisah untuk routing push Signals.
 
 ### 10.3 Latest Location
 
@@ -1537,18 +1562,29 @@ Pembaruan lokasi tidak otomatis berarti menyimpan riwayat perjalanan.
 
 ### 10.4 Location History
 
-Riwayat permanen hanya disimpan apabila pengguna secara eksplisit memilih tindakan:
+Riwayat lokasi permanen hanya disimpan ketika pengguna secara eksplisit memilih tindakan:
 
-`Simpan lokasi`
+`Simpan pelacakan`
 
-Riwayat terikat pada `saved_by_role`.
+Sebelum penyimpanan dilakukan, aplikasi wajib meminta konfirmasi pengguna dan nama untuk riwayat tersebut.
+
+Data riwayat dapat mencakup:
+
+- Nama riwayat.
+- Koordinat latitude dan longitude.
+- Timestamp pengambilan lokasi.
+- Accuracy.
+- Source lokasi.
 
 Ketentuan:
 
-- Riwayat hanya dapat dilihat oleh role yang menyimpannya.
-- Backend memvalidasi hak akses pada setiap operasi.
-- Update dan restore mengikuti otorisasi yang sama.
-- Pembaruan lokasi biasa tidak otomatis masuk riwayat.
+- Riwayat tidak dibuat otomatis dari update lokasi biasa.
+- Riwayat terikat pada `saved_by_role`.
+- Role lain tidak otomatis memperoleh akses terhadap riwayat tersebut.
+- Backend memvalidasi hak akses pada setiap operasi baca, update, hide, dan restore.
+- Penyimpanan riwayat harus mempertahankan data lokasi yang benar-benar diterima backend.
+- Pengguna dapat membuka koordinat lokasi tersimpan melalui Google Maps.
+- Menyembunyikan riwayat tidak berarti menghapus data permanen dari database.
 
 ### 10.5 Tracking Update Policy
 
@@ -1566,6 +1602,8 @@ Masa berlaku awal permintaan lokasi selama lima menit bukan batas durasi sesi tr
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
+| PATCH | `/whereabouts/history/{history_id}/hide` | Menyembunyikan riwayat dari tampilan pengguna tanpa menghapus data permanen. |
+| POST | `/whereabouts/history/{history_id}/restore` | Mengembalikan riwayat yang sebelumnya disembunyikan. |
 | POST | `/whereabouts/requests` | Membuat permintaan lokasi. |
 | GET | `/whereabouts/requests/{request_id}` | Mengambil status permintaan. |
 | POST | `/whereabouts/sessions` | Memulai sesi tracking. |
@@ -1575,6 +1613,57 @@ Masa berlaku awal permintaan lokasi selama lima menit bukan batas durasi sesi tr
 | GET | `/whereabouts/devices/{device_id}/latest` | Mengambil lokasi terbaru. |
 | POST | `/whereabouts/history` | Menyimpan lokasi ke riwayat. |
 | GET | `/whereabouts/history` | Mengambil riwayat yang diizinkan. |
+
+Ketentuan tambahan:
+
+- `POST /whereabouts/requests` membuat permintaan lokasi dengan masa berlaku awal lima menit.
+- Permintaan yang belum berhasil diterima dan dimulai oleh perangkat target setelah masa berlaku tersebut tidak dapat digunakan untuk memulai sesi.
+- Setelah sesi berhasil dimulai, masa berlaku awal permintaan tidak menjadi batas durasi sesi tracking.
+- `POST /whereabouts/sessions/{session_id}/stop` menghentikan sesi yang bersangkutan.
+- Penghentian sesi harus tercermin pada backend dan diteruskan kepada perangkat target agar proses pengambilan lokasi dihentikan.
+- Perangkat target juga wajib menghentikan proses tracking ketika mendeteksi session tidak lagi valid.
+
+#### 10.6.1 Create Tracking Request
+
+`POST /api/v1/ours/whereabouts/requests`
+
+Backend menentukan role peminta dari session terautentikasi. Klien tidak boleh menentukan `requester_role` secara bebas.
+
+Contoh request:
+
+```json
+{
+  "target_role": "aya",
+  "target_device_id": "<device_id>"
+}
+```
+
+Ketentuan:
+- target_role wajib menunjukkan role yang perangkatnya akan diminta memberikan lokasi.
+- target_device_id digunakan ketika peminta memilih perangkat tertentu.
+- Jika hanya ada satu perangkat aktif yang memenuhi syarat, backend dapat menetapkannya secara otomatis.
+- Jika terdapat beberapa perangkat dan tidak ada target yang dipilih, backend harus mengembalikan daftar perangkat yang memenuhi syarat agar aplikasi dapat meminta pilihan pengguna.
+- Backend tetap memvalidasi owner_role, status perangkat, dan kelayakan session sebelum membuat permintaan.
+- Permintaan memiliki expires_at lima menit sejak dibuat.
+Contoh response ketika permintaan berhasil dibuat:
+
+```json
+{
+  "data": {
+    "request_id": "<request_id>",
+    "requester_role": "sakha",
+    "target_role": "aya",
+    "target_device_id": "<device_id>",
+    "status": "pending",
+    "created_at": "<ISO-8601 timestamp>",
+    "expires_at": "<ISO-8601 timestamp>"
+  }
+}
+```
+
+Status permintaan sekurang-kurangnya membedakan kondisi pending, diterima/dimulai, ditolak, kedaluwarsa, dan gagal.
+
+Nama identifier status final dapat ditetapkan ketika implementasi berlangsung.
 
 ### 10.7 Location Payload
 
@@ -1596,7 +1685,41 @@ Masa berlaku awal permintaan lokasi selama lima menit bukan batas durasi sesi tr
 
 `recorded_at` merupakan waktu pengambilan lokasi oleh perangkat. Backend tetap mencatat waktu penerimaan data.
 
-### 10.8 Location Validation
+### 10.8 Save Location History
+
+`POST /api/v1/ours/whereabouts/history`
+
+Contoh request:
+
+```json
+{
+  "name": "Perjalanan bersama",
+  "session_id": "<tracking_session_id>"
+}
+```
+
+Ketentuan:
+- Penyimpanan hanya dilakukan setelah pengguna mengonfirmasi tindakan Simpan pelacakan di aplikasi.
+- Nama riwayat wajib diberikan.
+- Backend mengambil data lokasi yang terkait dengan sesi dan memvalidasi bahwa sesi tersebut dapat disimpan oleh role aktif.
+- Backend tidak mempercayai daftar koordinat atau identitas pemilik yang dikirim bebas oleh klien.
+- Data yang disimpan mencakup koordinat, timestamp, accuracy, dan source yang tersedia.
+- Penyimpanan tidak boleh mengubah data lokasi asli.
+- Riwayat terikat pada role yang melakukan penyimpanan.
+
+### 10.9 Location History Access
+Akses riwayat menggunakan role dari session terautentikasi.
+
+Backend wajib:
+- Memeriksa saved_by_role sebelum mengembalikan riwayat.
+- Menolak akses lintas role yang tidak diizinkan.
+- Mempertahankan data ketika riwayat disembunyikan.
+- Memvalidasi hak akses sebelum operasi restore.
+- Menyediakan koordinat yang diperlukan aplikasi untuk membuka lokasi melalui Google Maps.
+
+Nama endpoint dan struktur response final untuk daftar, detail, hide, dan restore dapat diselesaikan pada implementasi.
+
+### 10.10 Location Validation
 
 Backend harus:
 
@@ -1977,6 +2100,13 @@ Detail berikut diselesaikan pada tahap implementasi tanpa mengubah keputusan das
 | App Updates | Struktur manifest dan verifikasi integritas APK. |
 | API | Batas rate limit dan pagination per endpoint. |
 | Realtime | Event names, payload, autentikasi, dan reconnect policy. |
+| Chats	| Kontrak endpoint, struktur penyimpanan, dan cakupan kepemilikan Starred Messages. |
+| Whereabouts | Format response pemilihan perangkat ketika terdapat beberapa perangkat yang memenuhi syarat. |
+| Whereabouts | Detail status permintaan lokasi dan response ketika permintaan kedaluwarsa, ditolak, atau gagal. |
+| Whereabouts | Detail response penyimpanan, daftar, detail, hide, dan restore riwayat lokasi. |
+| Whereabouts | Kebijakan idempotency untuk pembuatan permintaan, penyimpanan riwayat, dan penghentian sesi. |
+
+
 
 ## 20. Related Documentation
 
