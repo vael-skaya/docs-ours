@@ -177,12 +177,13 @@ Halaman Musik menggunakan pendekatan modern minimalis dengan susunan konten yang
 
 #### 2.7.1 Struktur halaman Musik
 
-Halaman Musik memiliki empat bagian utama:
+Halaman Musik memiliki tiga bagian utama:
 
 - **Untuk Kamu** (`for_you`)
 - **Koleksi** (`library`)
 - **Daftar Putar** (`playlists`)
-- **Unduhan** (`downloads`)
+
+Unduhan menjadi bagian dari Koleksi dan tidak memiliki tab utama tersendiri.
 
 Header Musik menyediakan akses ke tindakan:
 
@@ -192,6 +193,8 @@ Header Musik menyediakan akses ke tindakan:
 - Settings.
 
 Ikon tindakan ditempatkan pada area kanan header dan harus memiliki touch target yang memadai.
+
+Tindakan Downloads membuka bagian unduhan di dalam Koleksi. Downloader digunakan untuk mencari dan mengelola proses pengunduhan musik.
 
 Bagian Untuk Kamu tidak perlu menampilkan judul halaman tambahan yang mengulang label tab. Konten dapat langsung dimulai dari section musik yang relevan.
 
@@ -233,21 +236,40 @@ Daftar lagu harus tetap mudah dipindai dan tidak membuat artwork maupun teks sal
 
 #### 2.7.4 Koleksi dan sumber musik
 
-Koleksi menampilkan musik yang terdeteksi oleh Ours, termasuk musik dari folder yang dipilih pengguna di luar direktori musik Ours.
+Koleksi menampilkan seluruh musik yang terdeteksi oleh Ours pada perangkat, termasuk musik dari penyimpanan yang dikelola Ours maupun folder eksternal yang dipilih pengguna.
 
-Pengguna dapat menambahkan beberapa folder sumber musik. Antarmuka pemilihan folder harus memungkinkan pengguna menambahkan sumber secara bertahap tanpa mengharuskan seluruh musik berada dalam satu folder.
+Ketentuan:
 
-Musik eksternal yang terdeteksi tetap dapat ditampilkan dan diputar tanpa harus dipindahkan secara otomatis ke penyimpanan Ours.
+- Pengguna dapat menambahkan beberapa folder sumber musik.
+- Pemilihan folder mendukung multi-select agar beberapa folder dapat ditambahkan dalam satu proses.
+- Folder yang tidak memiliki file audio tidak perlu ditampilkan sebagai pilihan sumber musik.
+- Musik eksternal dapat ditampilkan dan diputar tanpa harus disalin ke penyimpanan Ours.
+- Pengguna dapat melakukan import jika ingin menyalin musik eksternal ke penyimpanan yang dikelola Ours.
+- Musik yang diunduh melalui Downloader menjadi bagian dari Koleksi.
+- Unduhan dapat dikenali sebagai bagian dari musik yang dikelola Ours dan tidak ditampilkan sebagai kategori utama yang terpisah.
 
-Pengguna dapat menggunakan tindakan import jika ingin menyalin musik eksternal ke penyimpanan yang dikelola Ours.
+Direktori musik yang dikelola Ours menggunakan struktur `/Music/Ours/Library/`. File musik yang diunduh disimpan di dalam Library tersebut.
 
-#### 2.7.5 Daftar Putar
+Ours tidak membuat folder artis secara otomatis di dalam `/Music/Ours/Library/`. Pengelompokan berdasarkan artis dilakukan melalui metadata musik dan tampilan aplikasi, bukan melalui struktur folder fisik.
 
-Halaman Daftar Putar menampilkan playlist yang dimiliki oleh role aktif.
+Antarmuka Koleksi harus memudahkan pengguna membedakan musik yang dikelola Ours dan musik dari sumber eksternal tanpa mengharuskan pengguna memahami struktur penyimpanan internal.
 
-Playlist Favorit tersedia sebagai playlist sistem.
+#### 2.7.5 Metadata Musik
 
-Setiap playlist dapat menampilkan artwork atau representasi visual, nama playlist, dan informasi jumlah lagu jika tersedia.
+Ours membaca metadata file musik untuk menampilkan informasi lagu secara konsisten.
+
+Metadata yang diupayakan untuk dideteksi:
+
+- Judul lagu.
+- Nama artis.
+- Nama album.
+- Artwork album.
+- Durasi lagu.
+- Lirik apabila tersedia pada metadata atau sumber yang dapat digunakan.
+
+Jika metadata tertentu tidak tersedia atau gagal dibaca, aplikasi harus tetap dapat menampilkan dan memutar file musik tanpa menjadikan metadata tersebut sebagai persyaratan wajib.
+
+Informasi metadata digunakan untuk tampilan Koleksi, Untuk Kamu, Daftar Putar, mini player, dan Full Player.
 
 #### 2.7.6 Unduhan dan Downloader
 
@@ -258,6 +280,32 @@ Downloader memiliki tampilan pencarian dan hasil yang menampilkan informasi musi
 Proses download harus memberikan feedback yang jelas mengenai status dan progres. Pengguna dapat memantau proses download tanpa harus tetap berada pada halaman Downloader.
 
 Detail interaksi dan status download dijelaskan lebih lanjut pada dokumentasi fitur Music.
+
+Ketentuan tambahan:
+
+- Proses download dapat tetap berjalan ketika pengguna meninggalkan halaman Downloader atau berpindah ke halaman lain.
+- Pengguna dapat memantau progres download melalui tampilan Downloader.
+- Download yang sedang berjalan dapat dijeda dan dilanjutkan kembali.
+- Status download harus tetap konsisten ketika pengguna berpindah halaman atau membuka kembali Downloader.
+- File hasil download disimpan ke `/Music/Ours/Library/` dan langsung menjadi bagian dari Koleksi setelah berhasil diproses.
+
+#### 2.7.7 Full Player
+
+Full Player merupakan tampilan pemutaran musik yang menampilkan informasi lagu dan kontrol playback secara lebih lengkap.
+
+Ketentuan tampilan:
+
+- Artwork lagu ditempatkan di tengah dengan ukuran awal sekitar 100 × 100 dp.
+- Informasi judul lagu dan artis ditampilkan dengan hierarki yang jelas.
+- Informasi album ditampilkan apabila tersedia.
+- Kontrol playback mencakup Previous, Play/Pause, dan Next.
+- Kontrol repeat tersedia untuk mengatur pengulangan pemutaran.
+- Informasi durasi dan progress pemutaran ditampilkan dengan jelas.
+- Bagian lirik tersedia untuk menampilkan lirik lagu apabila metadata atau sumber lirik tersedia.
+- Tampilan lirik harus tetap nyaman dibaca dan tidak mengganggu kontrol playback.
+- Perubahan lagu dan status playback harus tercermin secara konsisten pada Full Player dan mini player.
+
+Perpindahan dari mini player ke Full Player menggunakan shared-element transition agar artwork dan elemen terkait mempertahankan kontinuitas visual.
 
 ## 3. Motion design
 
@@ -377,7 +425,6 @@ Hal yang belum ditetapkan secara final:
 - Detail visual setiap halaman selain komponen yang telah dibahas.
 - Durasi, easing, dan spesifikasi animasi untuk setiap interaksi.
 - Desain final seluruh ilustrasi dan aset produksi.
-- Detail tampilan full player dan interaksi playback.
 - Detail visual dan interaksi setiap game.
 
 Keputusan yang sudah ditetapkan dalam dokumen ini tidak perlu dianggap sebagai hal yang masih terbuka hanya karena detail implementasinya belum selesai.

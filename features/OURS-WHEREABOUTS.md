@@ -61,7 +61,9 @@ Penghentian sesi harus menghentikan pengiriman pembaruan lokasi berikutnya dan m
 
 Masa berlaku 5 menit berlaku untuk permintaan awal yang belum memperoleh respons, bukan batas durasi sesi yang sudah berhasil dimulai. Sesi aktif dapat berjalan selama halaman pelacakan tetap aktif dan perangkat target masih dapat menjalankannya.
 
-Jika perangkat offline, tidak memiliki izin, atau tidak dapat memperoleh lokasi sebelum request awal kedaluwarsa, aplikasi menampilkan status yang sesuai. IP-based location, jika kelak digunakan, harus diberi label perkiraan dengan akurasi rendah dan tidak boleh disamakan dengan GPS.
+Jika perangkat offline, tidak memiliki izin, atau tidak dapat memperoleh lokasi sebelum request awal kedaluwarsa, aplikasi menampilkan status yang sesuai.
+
+IP-based location tidak digunakan sebagai sumber koordinat perangkat maupun fallback lokasi. Jika lokasi perangkat tidak tersedia atau tidak dapat divalidasi, sistem harus menampilkan status lokasi tidak tersedia atau menunggu pembaruan berikutnya.
 
 ## 5. Lokasi terbaru dan riwayat tersimpan
 
@@ -78,24 +80,33 @@ Ketika sesi berakhir, lokasi terakhir tetap dapat tersedia sebagai informasi lok
 
 ### Riwayat tersimpan
 
-Riwayat lokasi hanya dibuat ketika pengguna secara eksplisit memilih tindakan **Simpan pelacakan**.
+Riwayat lokasi hanya dibuat ketika pengguna secara eksplisit memilih tindakan **Simpan lokasi** selama sesi pelacakan masih aktif.
 
-Sebelum penyimpanan dilakukan, pengguna harus memberikan konfirmasi dan nama lokasi untuk riwayat tersebut.
+Alur penyimpanan:
+
+1. Peminta menekan tombol **Simpan lokasi** pada halaman Jejak.
+2. Aplikasi menampilkan popup untuk memasukkan nama lokasi.
+3. Setelah pengguna mengonfirmasi, backend mengambil satu titik lokasi terbaru yang telah diterima dan divalidasi dari sesi pelacakan aktif.
+4. Backend menyimpan snapshot lokasi tersebut ke PostgreSQL.
+5. Lokasi yang tersimpan dapat dilihat kembali melalui aplikasi oleh role yang melakukan penyimpanan.
 
 Ketentuan:
 
-- Riwayat menyimpan informasi lokasi yang dipilih pengguna dari hasil pelacakan.
-- Informasi yang disimpan mencakup nama lokasi, koordinat, waktu pelacakan, tingkat akurasi, dan sumber lokasi jika tersedia.
+- Satu tindakan penyimpanan menghasilkan satu snapshot koordinat, yaitu satu pasangan latitude dan longitude.
+- Snapshot bukan seluruh rute perjalanan dan bukan kumpulan titik koordinat selama sesi berlangsung.
+- Informasi yang disimpan mencakup nama lokasi, latitude, longitude, waktu pengambilan koordinat, akurasi dan sumber lokasi jika tersedia, serta referensi sesi pelacakan.
+- Backend menentukan koordinat berdasarkan data lokasi terbaru yang valid dari sesi terkait, bukan mempercayai koordinat sembarang dari client.
+- Jika tidak tersedia koordinat terbaru yang memenuhi persyaratan validitas, penyimpanan harus ditolak atau ditunda dan pengguna diberi informasi yang sesuai.
+- Riwayat disimpan di server dalam PostgreSQL, bukan hanya pada penyimpanan lokal perangkat.
 - Sakha hanya dapat mengakses riwayat yang disimpan oleh Sakha.
 - Aya hanya dapat mengakses riwayat yang disimpan oleh Aya.
-- Riwayat disimpan di server dalam PostgreSQL.
 - Tidak ada retensi otomatis yang ditetapkan.
 - Aksi sembunyikan dari aplikasi mengubah status menjadi `hidden` (soft hide), bukan menghapus data fisik.
 - Data `hidden` dapat dipulihkan melalui aplikasi/server sesuai otorisasi.
 - Backend wajib memeriksa `saved_by_role` pada setiap operasi baca, hide, dan restore.
 - Lokasi tersimpan dapat dibuka menggunakan Google Maps berdasarkan koordinat yang tersimpan.
 
-Penyimpanan riwayat tidak boleh terjadi secara otomatis hanya karena sesi pelacakan selesai.
+Penyimpanan riwayat tidak boleh terjadi secara otomatis ketika sesi pelacakan selesai.
 
 ## 6. Privasi dan keamanan
 
@@ -139,12 +150,12 @@ Keputusan yang telah disepakati:
 - Request lokasi awal kedaluwarsa setelah 5 menit jika belum memperoleh respons.
 - Sesi pelacakan berlangsung selama halaman pelacakan pada perangkat peminta tetap aktif dan dihentikan ketika pengguna menghentikannya atau meninggalkan halaman.
 - Selama sesi aktif, lokasi diperbarui berdasarkan perubahan jarak dan secara berkala setiap 3–5 detik.
-- Lokasi terbaru ditimpa pada `latest_locations`; riwayat permanen hanya dibuat melalui tindakan simpan yang eksplisit dan memerlukan konfirmasi serta nama lokasi.
 - Lokasi tersimpan dapat dibuka di Google Maps menggunakan koordinat.
 - Nama tampilan fitur adalah **Jejak**, sedangkan identifier internal tetap `whereabouts`.
 - Pengguna dapat memilih perangkat target ketika role tujuan memiliki lebih dari satu perangkat aktif.
 - Pemilihan perangkat target Jejak berbeda dari mekanisme primary device yang digunakan Signals.
-- Riwayat lokasi hanya dibuat melalui tindakan eksplisit “Simpan pelacakan” dengan konfirmasi dan nama lokasi.
+- Lokasi terbaru ditimpa pada `latest_locations`; riwayat permanen hanya dibuat melalui tindakan eksplisit "Simpan lokasi" selama sesi aktif, dengan konfirmasi dan nama lokasi. Setiap penyimpanan menghasilkan satu snapshot koordinat terbaru yang telah divalidasi dan disimpan di server.
+- Batas maksimal usia koordinat terbaru yang masih dianggap valid untuk tindakan "Simpan lokasi".
 - Lokasi tersimpan dapat dibuka melalui Google Maps menggunakan koordinat.
 - Setiap sesi pelacakan harus memiliki identitas sesi untuk menghubungkan request, pembaruan lokasi, dan penghentian sesi.
 

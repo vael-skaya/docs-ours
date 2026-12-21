@@ -1183,8 +1183,12 @@ Ketentuan:
 - Status harus tetap tersedia setelah aplikasi ditutup atau dibuka kembali.
 - Status bintang tidak boleh disimpulkan dari isi teks pesan.
 - Metadata sumber dari arsip WhatsApp dapat dievaluasi secara terpisah dan tidak otomatis menjadi status Starred Messages Ours.
+- Kepemilikan Starred Messages bersifat role-separated.
+- Starred Messages milik Sakha hanya dapat dilihat dan dikelola melalui role Sakha. Hal yang sama berlaku untuk role Aya.
+- Satu pesan sumber dapat ditandai secara independen oleh kedua role.
+- Metadata Starred Messages disimpan sebagai entitas terpisah dari pesan sumber, dengan konsep tabel `chat_message_stars`.
 
-Kontrak endpoint, struktur penyimpanan, dan cakupan kepemilikan metadata masih menunggu keputusan final.
+Kontrak endpoint, constraint database final, dan penanganan metadata starred dari arsip WhatsApp masih menunggu spesifikasi implementasi.
 
 ### 8.15 Realtime Messaging
 
@@ -1556,35 +1560,52 @@ Ketentuan:
 
 ### 10.3 Latest Location
 
-Lokasi terbaru disimpan sebagai data lokasi terkini per perangkat.
+`latest_locations` menyimpan satu representasi lokasi terbaru untuk perangkat atau sesi yang bersangkutan.
 
-Pembaruan lokasi tidak otomatis berarti menyimpan riwayat perjalanan.
+Ketentuan:
+
+- Setiap update lokasi yang valid memperbarui data lokasi terbaru.
+- Data sebelumnya pada resource lokasi terbaru dapat ditimpa oleh update yang lebih baru.
+- Data ini digunakan untuk menampilkan posisi terkini selama sesi tracking.
+- Data ini bukan riwayat perjalanan dan bukan tempat penyimpanan lokasi yang sengaja disimpan pengguna.
+- Pembaruan `latest_locations` tidak mengubah record pada `saved_location_history`.
 
 ### 10.4 Location History
 
-Riwayat lokasi permanen hanya disimpan ketika pengguna secara eksplisit memilih tindakan:
+Riwayat lokasi tersimpan dibuat ketika pengguna secara eksplisit memilih tindakan:
 
-`Simpan pelacakan`
+`Simpan lokasi`
 
-Sebelum penyimpanan dilakukan, aplikasi wajib meminta konfirmasi pengguna dan nama untuk riwayat tersebut.
+Penyimpanan dilakukan ketika sesi tracking masih aktif. Aplikasi meminta pengguna memberikan nama untuk lokasi yang akan disimpan sebelum mengirim permintaan penyimpanan kepada backend.
 
-Data riwayat dapat mencakup:
+Setiap tindakan Simpan lokasi membuat satu record baru pada `saved_location_history`.
 
-- Nama riwayat.
+Data yang disimpan dapat mencakup:
+
+- Nama lokasi.
 - Koordinat latitude dan longitude.
 - Timestamp pengambilan lokasi.
 - Accuracy.
 - Source lokasi.
+- Referensi tracking session.
+- Role yang melakukan penyimpanan (`saved_by_role`).
 
 Ketentuan:
 
+- Backend mengambil satu titik lokasi terbaru yang telah divalidasi dari sesi tracking terkait.
+- Klien tidak boleh mengirim koordinat bebas untuk menentukan lokasi yang disimpan.
+- Setiap penyimpanan menghasilkan snapshot koordinat baru yang tidak berubah ketika `latest_locations` diperbarui.
+- Pengguna dapat menyimpan banyak lokasi. Penyimpanan baru tidak menimpa record lokasi yang telah disimpan sebelumnya.
 - Riwayat tidak dibuat otomatis dari update lokasi biasa.
-- Riwayat terikat pada `saved_by_role`.
+- Setiap record terikat pada `saved_by_role`.
 - Role lain tidak otomatis memperoleh akses terhadap riwayat tersebut.
-- Backend memvalidasi hak akses pada setiap operasi baca, update, hide, dan restore.
-- Penyimpanan riwayat harus mempertahankan data lokasi yang benar-benar diterima backend.
-- Pengguna dapat membuka koordinat lokasi tersimpan melalui Google Maps.
+- Backend memvalidasi hak akses pada setiap operasi baca, detail, hide, dan restore.
+- Jika lokasi terbaru tidak tersedia, tidak valid, atau terlalu lama, backend harus menolak atau menunda penyimpanan.
+- Batas usia maksimum lokasi yang dapat disimpan ditetapkan pada implementasi.
+- Seluruh record disimpan secara permanen di PostgreSQL sampai ada kebijakan penghapusan yang ditetapkan.
+- Tidak ada kebijakan penghapusan otomatis berdasarkan usia yang telah ditetapkan.
 - Menyembunyikan riwayat tidak berarti menghapus data permanen dari database.
+- Pengguna dapat membuka koordinat lokasi tersimpan melalui Google Maps.
 
 ### 10.5 Tracking Update Policy
 
@@ -1627,7 +1648,7 @@ Ketentuan tambahan:
 
 `POST /api/v1/ours/whereabouts/requests`
 
-Backend menentukan role peminta dari session terautentikasi. Klien tidak boleh menentukan `requester_role` secara bebas.
+Backend menentukan role peminta dari session terautentikasi. Klien tidak boleh menentukan `requested_by_role` secara bebas.
 
 Contoh request:
 
@@ -1651,7 +1672,7 @@ Contoh response ketika permintaan berhasil dibuat:
 {
   "data": {
     "request_id": "<request_id>",
-    "requester_role": "sakha",
+    "requested_by_role": "sakha",
     "target_role": "aya",
     "target_device_id": "<device_id>",
     "status": "pending",
@@ -1661,9 +1682,20 @@ Contoh response ketika permintaan berhasil dibuat:
 }
 ```
 
-Status permintaan sekurang-kurangnya membedakan kondisi pending, diterima/dimulai, ditolak, kedaluwarsa, dan gagal.
+Status permintaan menggunakan identifier berikut:
 
-Nama identifier status final dapat ditetapkan ketika implementasi berlangsung.
+| Status | Keterangan |
+|---|---|
+| `pending` | Permintaan menunggu respons perangkat target. |
+| `fulfilled` | Permintaan berhasil dipenuhi dan sesi tracking dimulai. |
+| `unavailable` | Perangkat target tidak dapat memenuhi permintaan. |
+| `expired` | Permintaan melewati batas waktu berlaku. |
+| `failed` | Permintaan gagal diproses karena kesalahan. |
+| `cancelled` | Permintaan dibatalkan sebelum berhasil dipenuhi. |
+
+Status harus menggunakan identifier yang konsisten dengan dokumentasi Data Model.
+
+Pemetaan respons penolakan eksplisit dari perangkat target terhadap status akhir masih perlu ditetapkan pada implementasi.
 
 ### 10.7 Location Payload
 
@@ -1689,33 +1721,49 @@ Nama identifier status final dapat ditetapkan ketika implementasi berlangsung.
 
 `POST /api/v1/ours/whereabouts/history`
 
+Endpoint digunakan untuk menyimpan satu snapshot lokasi dari sesi tracking yang sedang aktif.
+
 Contoh request:
 
 ```json
 {
-  "name": "Perjalanan bersama",
+  "name": "Kampung Sakha",
   "session_id": "<tracking_session_id>"
 }
 ```
 
 Ketentuan:
-- Penyimpanan hanya dilakukan setelah pengguna mengonfirmasi tindakan Simpan pelacakan di aplikasi.
-- Nama riwayat wajib diberikan.
-- Backend mengambil data lokasi yang terkait dengan sesi dan memvalidasi bahwa sesi tersebut dapat disimpan oleh role aktif.
-- Backend tidak mempercayai daftar koordinat atau identitas pemilik yang dikirim bebas oleh klien.
-- Data yang disimpan mencakup koordinat, timestamp, accuracy, dan source yang tersedia.
-- Penyimpanan tidak boleh mengubah data lokasi asli.
-- Riwayat terikat pada role yang melakukan penyimpanan.
+- Penyimpanan dilakukan setelah pengguna mengonfirmasi tindakan Simpan lokasi di aplikasi.
+- Nama lokasi wajib diberikan.
+- session_id harus mengacu pada sesi tracking aktif yang valid.
+- Backend menentukan role penyimpan berdasarkan session terautentikasi dan tidak mempercayai identitas pemilik dari klien.
+- Backend mengambil satu titik lokasi terbaru yang telah divalidasi dari sesi terkait.
+- Klien tidak mengirim latitude dan longitude sebagai sumber kebenaran lokasi yang akan disimpan.
+- Backend memeriksa validitas dan usia data lokasi sebelum menyimpan.
+- Jika tidak tersedia lokasi yang memenuhi ketentuan, penyimpanan ditolak atau ditunda.
+- Data yang disimpan mencakup nama, koordinat, timestamp pengambilan lokasi, accuracy dan source jika tersedia, referensi session, serta saved_by_role.
+- Setiap request penyimpanan yang berhasil membuat satu record baru pada saved_location_history.
+- Penyimpanan baru tidak memperbarui atau menimpa record lokasi tersimpan sebelumnya.
+- Snapshot yang sudah tersimpan tidak berubah ketika latest_locations menerima pembaruan.
+- Penyimpanan dilakukan pada PostgreSQL dan tidak hanya pada penyimpanan lokal perangkat.
+- Batas usia maksimum lokasi yang dapat disimpan ditetapkan pada implementasi.
+Backend menjadi sumber kebenaran untuk pemilihan koordinat, validasi, dan kepemilikan lokasi tersimpan.
 
 ### 10.9 Location History Access
-Akses riwayat menggunakan role dari session terautentikasi.
+
+Akses riwayat lokasi menggunakan role dari session terautentikasi.
 
 Backend wajib:
-- Memeriksa saved_by_role sebelum mengembalikan riwayat.
+
+- Mengambil daftar riwayat berdasarkan `saved_by_role` milik session aktif.
+- Memeriksa `saved_by_role` sebelum mengembalikan detail riwayat.
 - Menolak akses lintas role yang tidak diizinkan.
-- Mempertahankan data ketika riwayat disembunyikan.
-- Memvalidasi hak akses sebelum operasi restore.
+- Mempertahankan seluruh record ketika riwayat disembunyikan.
+- Memvalidasi hak akses sebelum operasi hide dan restore.
+- Tidak mengubah koordinat snapshot ketika `latest_locations` menerima update baru.
 - Menyediakan koordinat yang diperlukan aplikasi untuk membuka lokasi melalui Google Maps.
+
+Setiap lokasi tersimpan merupakan record independen. Pengguna dapat memiliki banyak record lokasi tanpa batasan bahwa hanya satu lokasi tersimpan yang boleh dimiliki.
 
 Nama endpoint dan struktur response final untuk daftar, detail, hide, dan restore dapat diselesaikan pada implementasi.
 
@@ -2100,11 +2148,13 @@ Detail berikut diselesaikan pada tahap implementasi tanpa mengubah keputusan das
 | App Updates | Struktur manifest dan verifikasi integritas APK. |
 | API | Batas rate limit dan pagination per endpoint. |
 | Realtime | Event names, payload, autentikasi, dan reconnect policy. |
-| Chats	| Kontrak endpoint, struktur penyimpanan, dan cakupan kepemilikan Starred Messages. |
+| Chats | Kontrak endpoint dan constraint database final untuk Starred Messages yang sudah memiliki kepemilikan role-separated. |
 | Whereabouts | Format response pemilihan perangkat ketika terdapat beberapa perangkat yang memenuhi syarat. |
-| Whereabouts | Detail status permintaan lokasi dan response ketika permintaan kedaluwarsa, ditolak, atau gagal. |
+| Whereabouts | Detail response ketika permintaan lokasi ditolak secara eksplisit oleh perangkat target. |
 | Whereabouts | Detail response penyimpanan, daftar, detail, hide, dan restore riwayat lokasi. |
 | Whereabouts | Kebijakan idempotency untuk pembuatan permintaan, penyimpanan riwayat, dan penghentian sesi. |
+| Whereabouts | Batas usia maksimum lokasi terbaru yang dapat digunakan untuk Simpan lokasi. |
+| Whereabouts | Detail response ketika penyimpanan snapshot lokasi ditolak karena data lokasi tidak valid atau terlalu lama. |
 
 
 

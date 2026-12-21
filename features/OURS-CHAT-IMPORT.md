@@ -267,19 +267,25 @@ Dengan demikian, meskipun percakapan diimpor pada tahun 2026, Ours Chat tetap me
 
 ### 4.7 Starred Messages
 
-Ours menyediakan kemampuan untuk menandai pesan yang diimpor sebagai pesan berbintang (starred messages).
+Ours menyediakan kemampuan untuk menandai pesan yang diimpor sebagai pesan berbintang (Starred Messages).
 
 Penandaan bintang merupakan metadata yang dikelola oleh Ours dan tidak mengubah isi pesan asli dari arsip WhatsApp.
 
-Ketentuan awal:
+Ketentuan:
+
 - Pesan yang valid dan tersimpan dapat ditandai sebagai starred.
-- Pengguna dapat membatalkan tanda bintang.
+- Pengguna dapat menambahkan atau membatalkan tanda bintang pada pesan.
 - Status starred tidak boleh mengubah `message_timestamp`, `sender_role`, atau isi pesan.
 - Status starred harus tetap tersedia setelah aplikasi ditutup dan dibuka kembali.
 - Status starred tidak boleh disimpulkan hanya dari isi teks pesan.
+- Kepemilikan Starred Messages menggunakan pendekatan **role-separated**.
+- Bintang yang dibuat ketika menggunakan role `sakha` hanya berlaku dan terlihat pada role `sakha`.
+- Bintang yang dibuat ketika menggunakan role `aya` hanya berlaku dan terlihat pada role `aya`.
+- Kedua role dapat memberikan status bintang yang berbeda pada pesan sumber yang sama.
+- Metadata starred disimpan secara terpisah dari record pesan sumber melalui entitas `chat_message_stars`.
 - Jika format sumber menyediakan metadata bintang yang dapat diidentifikasi secara andal, dukungan impor metadata tersebut harus dievaluasi secara terpisah.
 
-Cakupan kepemilikan starred messages dan struktur penyimpanannya masih menunggu keputusan lebih lanjut.
+Dengan demikian, status starred merupakan preferensi masing-masing role dan tidak mengubah data percakapan asli.
 
 ## 5. Alur Impor
 
@@ -552,7 +558,11 @@ Hal berikut masih memerlukan pembahasan atau pengujian:
 - Dukungan media tahap 2 dan tahap 3.
 - Kebijakan retensi arsip mentah setelah impor selesai.
 - Mekanisme pemulihan jika worker berhenti di tengah proses.
-- Kebijakan kepemilikan Starred Messages: apakah daftar bintang dipisahkan berdasarkan role atau menggunakan daftar bersama.
+- Constraint database final untuk memastikan satu pesan hanya memiliki satu status starred per role.
+- Detail endpoint untuk menambah dan menghapus tanda bintang.
+- Detail endpoint dan mekanisme pengambilan daftar Starred Messages berdasarkan role aktif.
+- Penanganan metadata starred dari arsip WhatsApp apabila format sumber menyediakannya.
+- Tampilan dan navigasi halaman Starred Messages.
 - Penanganan metadata starred dari arsip WhatsApp apabila format sumber menyediakannya.
 - Struktur penyimpanan dan endpoint untuk menambah atau menghapus tanda bintang.
 - Tampilan dan navigasi halaman Starred Messages.

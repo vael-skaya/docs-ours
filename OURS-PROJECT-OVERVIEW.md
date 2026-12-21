@@ -383,8 +383,9 @@ Pemilihan perangkat target pada Whereabouts berbeda dari mekanisme Signals yang 
 
 #### Sumber lokasi
 
-- **Fused Location Provider/GPS:** sumber utama ketika izin dan layanan lokasi tersedia.
-- **IP-based location:** dapat dipertimbangkan sebagai fallback ketika perangkat online tetapi lokasi perangkat tidak tersedia. Hasilnya harus diberi label perkiraan dengan akurasi rendah dan tidak boleh ditampilkan seolah-olah merupakan hasil GPS.
+- **Fused Location Provider/GPS:** sumber lokasi utama ketika izin dan layanan lokasi tersedia.
+- Jika lokasi perangkat tidak tersedia atau tidak dapat divalidasi, sistem harus menampilkan status lokasi tidak tersedia atau menunggu pembaruan berikutnya.
+- IP-based location tidak digunakan sebagai sumber koordinat perangkat maupun fallback lokasi.
 
 Aplikasi harus mengikuti izin dan kontrol privasi Android. Fitur ini tidak boleh melewati izin sistem atau melakukan pelacakan tersembunyi.
 
@@ -405,14 +406,34 @@ Kandidat awal yang direkomendasikan adalah MapLibre Native untuk rendering Andro
 
 #### Riwayat lokasi
 
-Data lokasi terbaru dan riwayat yang disimpan memiliki perlakuan berbeda:
+Data lokasi terbaru dan lokasi yang disimpan memiliki perlakuan berbeda:
 
-- `latest_location`: diperbarui atau ditimpa oleh hasil pelacakan terbaru.
-- `saved_location_history`: menyimpan hasil pelacakan yang secara eksplisit dipilih pengguna untuk disimpan.
+- `latest_location`: diperbarui atau ditimpa oleh hasil pelacakan terbaru selama sesi aktif.
+- `saved_location_history`: menyimpan satu snapshot lokasi yang secara eksplisit dipilih pengguna melalui tindakan **“Simpan lokasi”**.
 
-Hasil pelacakan baru tidak otomatis menjadi riwayat permanen. Hasil tersebut baru masuk ke riwayat tersimpan ketika pengguna menekan tindakan **“Simpan pelacakan”**.
+Penyimpanan lokasi dilakukan melalui alur berikut:
 
-Atribut yang direncanakan meliputi waktu pelacakan, koordinat, informasi lokasi, akurasi, dan sumber lokasi. Skema final belum ditentukan.
+1. Pengguna menekan tombol **“Simpan lokasi”** ketika sesi pelacakan masih aktif.
+2. Aplikasi menampilkan popup untuk memasukkan nama lokasi.
+3. Setelah pengguna mengonfirmasi penyimpanan, backend mengambil satu titik lokasi terbaru yang telah diterima dan divalidasi dari sesi tersebut.
+4. Backend menyimpan snapshot lokasi ke PostgreSQL.
+5. Lokasi yang tersimpan dapat dilihat kembali melalui aplikasi oleh role yang melakukan penyimpanan.
+
+Setiap snapshot menyimpan informasi yang relevan, meliputi:
+
+- Nama lokasi yang diberikan pengguna.
+- Latitude dan longitude.
+- Waktu pengambilan koordinat.
+- Akurasi lokasi jika tersedia.
+- Sumber lokasi.
+- Referensi sesi pelacakan.
+- Role yang menyimpan lokasi.
+
+Satu tindakan penyimpanan menghasilkan satu titik koordinat, bukan seluruh rute perjalanan atau kumpulan titik lokasi selama sesi berlangsung.
+
+Penyimpanan harus menggunakan data lokasi yang benar-benar tersedia dan telah divalidasi oleh backend. Jika tidak ada lokasi terbaru yang memenuhi persyaratan validitas, penyimpanan harus ditolak atau ditunda dengan informasi yang sesuai kepada pengguna.
+
+Data riwayat disimpan di server, bukan hanya di penyimpanan lokal perangkat. Pengguna hanya dapat melihat riwayat lokasi yang disimpan oleh role miliknya sendiri.
 
 ### 6.6 Music
 

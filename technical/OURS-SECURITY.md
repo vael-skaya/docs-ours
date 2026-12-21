@@ -373,12 +373,20 @@ Ketentuan:
 - Backend memvalidasi sesi tracking, perangkat, role, dan status permintaan sebelum menerima update lokasi.
 - Update lokasi hanya diterima dari sesi tracking yang valid dan aktif.
 - Perangkat target harus menghentikan layanan lokasi ketika sesi dihentikan atau tidak lagi valid.
-- Update lokasi tidak otomatis menjadi riwayat permanen.
-- Riwayat permanen hanya dibuat melalui tindakan eksplisit **"Simpan pelacakan"**, disertai konfirmasi dan nama riwayat.
+- Update lokasi hanya memperbarui posisi terkini dan tidak otomatis menjadi riwayat permanen.
+- Penyimpanan riwayat hanya dilakukan melalui tindakan eksplisit **"Simpan lokasi"** ketika sesi tracking masih aktif.
+- Ketika pengguna menyimpan lokasi, aplikasi meminta nama lokasi melalui popup.
+- Backend mengambil satu koordinat terakhir yang tervalidasi dari sesi tracking aktif dan menyimpannya sebagai snapshot baru.
+- Snapshot hanya berisi satu pasangan latitude dan longitude, bukan keseluruhan rute atau kumpulan koordinat sesi.
+- Setiap tindakan penyimpanan yang berhasil menghasilkan record baru. Snapshot sebelumnya tidak boleh ditimpa oleh penyimpanan berikutnya.
+- Backend tidak boleh mempercayai koordinat arbitrer yang dikirim oleh client sebagai sumber snapshot.
+- Jika koordinat terakhir tidak tersedia, tidak valid, atau terlalu lama, backend harus menolak atau menunda penyimpanan.
+- Setiap snapshot terikat pada `tracking_session_id` dan `saved_by_role`.
 - Riwayat hanya dapat dibaca, disembunyikan, dan dipulihkan oleh role yang menyimpannya.
 - Backend harus memeriksa `saved_by_role` pada setiap operasi terhadap riwayat.
 - Koordinat presisi tidak boleh dicatat dalam log umum.
 - Lokasi harus diperoleh melalui sumber lokasi perangkat yang memiliki izin sesuai kebijakan Android.
+- IP address tidak boleh digunakan sebagai sumber atau fallback lokasi perangkat.
 - Aplikasi tidak boleh melewati permission Android atau menjalankan pelacakan tersembunyi.
 
 ### 7.4 Starred Messages
@@ -391,12 +399,15 @@ Ketentuan:
 - Backend harus memastikan pesan tersebut merupakan bagian dari arsip yang dapat diakses oleh sesi peminta.
 - Client tidak boleh membuat metadata starred untuk pesan yang tidak dapat diaksesnya.
 - Operasi star dan unstar harus divalidasi berdasarkan sesi terautentikasi.
+- Kepemilikan metadata starred bersifat **role-separated**.
+- Star milik Sakha hanya dapat diakses melalui role Sakha, sedangkan star milik Aya hanya dapat diakses melalui role Aya.
+- Pesan sumber yang sama dapat memiliki metadata starred secara independen untuk kedua role.
+- Metadata disimpan sebagai entitas terpisah, yaitu `chat_message_stars`.
+- Backend harus mencegah duplikasi metadata untuk kombinasi pesan dan role yang sama.
 - Pengubahan status starred tidak boleh mengubah isi pesan, pengirim, atau timestamp pesan asli.
-- Metadata starred harus dilindungi dari akses lintas role yang tidak diizinkan.
-- Backend harus mencegah pembuatan metadata duplikat sesuai aturan kepemilikan starred yang nantinya ditetapkan.
 - Data starred tidak boleh dianggap sebagai bukti bahwa pesan asli memiliki status starred pada WhatsApp.
 
-Cakupan kepemilikan Starred Messages, apakah shared atau role-separated, masih TBD.
+Akses terhadap metadata starred harus selalu divalidasi berdasarkan role aktif dan kepemilikan pesan sumber.
 
 ## 8. Keamanan Komunikasi
 
@@ -446,20 +457,26 @@ Ketentuan:
 - Perangkat target mengikuti permission dan kebijakan Android.
 - Aplikasi tidak boleh melewati izin sistem atau melakukan pelacakan tersembunyi.
 - Jika perangkat offline, lokasi baru tidak dapat diperoleh melalui perangkat tersebut.
-- Hasil lokasi terbaru dapat memperbarui `latest_locations`.
-- Riwayat permanen hanya disimpan setelah pengguna memilih **"Simpan pelacakan"**, memberikan konfirmasi, dan mengisi nama riwayat.
-- Riwayat terikat pada `saved_by_role`.
-- Riwayat hanya dapat dilihat oleh role yang menyimpannya.
+- Lokasi terbaru dapat memperbarui `latest_locations`. Record ini bersifat mutable dan dapat diperbarui oleh koordinat terbaru.
+- Update lokasi biasa tidak otomatis masuk ke riwayat permanen.
+- Riwayat permanen hanya dibuat setelah pengguna memilih **"Simpan lokasi"** ketika sesi tracking masih aktif dan memberikan nama lokasi.
+- Backend mengambil satu koordinat terakhir yang tervalidasi dari sesi aktif untuk membuat snapshot.
+- Client tidak boleh menentukan atau mengirim koordinat arbitrer sebagai sumber snapshot.
+- Setiap penyimpanan berhasil membuat record baru pada `saved_location_history`. Record sebelumnya tidak boleh ditimpa atau diubah oleh penyimpanan berikutnya.
+- Snapshot menyimpan satu pasangan koordinat latitude dan longitude, bukan keseluruhan rute.
+- Setiap snapshot terikat pada `tracking_session_id` dan `saved_by_role`.
 - Role yang menyimpan riwayat ditentukan oleh sesi terautentikasi di backend, bukan berdasarkan nilai `saved_by_role` yang dikirim client.
+- Riwayat hanya dapat dilihat oleh role yang menyimpannya.
 - Role lain tidak boleh mengakses riwayat melalui manipulasi ID resource atau parameter request.
 - Hide merupakan penyembunyian riwayat, bukan penghapusan permanen.
 - Riwayat yang disembunyikan dapat dipulihkan oleh role pemiliknya.
 - Detail lokasi yang disimpan dapat digunakan untuk membuka koordinat melalui Google Maps.
 - Operasi hide dan restore harus memeriksa role pemilik riwayat.
-- Update lokasi biasa tidak otomatis masuk ke riwayat permanen.
+- IP address tidak boleh digunakan sebagai sumber atau fallback lokasi perangkat.
+- Jika lokasi perangkat tidak tersedia atau tidak memenuhi validasi, aplikasi harus menampilkan status unavailable atau pending.
 - Logging tidak boleh mencatat koordinat presisi kecuali terdapat kebutuhan operasional yang benar-benar dibenarkan dan dibatasi.
 
-Retensi lokasi, penghapusan permanen, dan masa simpan permintaan lokasi masih perlu ditetapkan.
+Retensi lokasi, penghapusan permanen, batas usia koordinat yang dapat disimpan, dan masa simpan permintaan lokasi masih perlu ditetapkan.
 
 ## 11. Keamanan Push dan Realtime
 
@@ -574,8 +591,14 @@ Masa retensi log, akses administrator, serta prosedur audit masih perlu ditetapk
 - [ ] Database dan MinIO tidak terbuka ke publik.
 - [ ] Signed URL, jika digunakan, berumur pendek dan terbatas pada resource.
 - [ ] Permission lokasi diminta sesuai kebutuhan.
-- [ ] Riwayat lokasi hanya dibuat melalui tindakan “Simpan lokasi”.
+- [ ] Snapshot lokasi hanya dibuat melalui tindakan eksplisit “Simpan lokasi” saat sesi tracking aktif.
+- [ ] Backend mengambil koordinat terakhir yang tervalidasi dari sesi aktif, bukan mempercayai koordinat arbitrer dari client.
+- [ ] Setiap penyimpanan berhasil membuat snapshot baru tanpa menimpa snapshot sebelumnya.
+- [ ] Snapshot hanya menyimpan satu pasangan koordinat latitude dan longitude.
+- [ ] Setiap snapshot terikat pada tracking_session_id dan saved_by_role.
 - [ ] Riwayat lokasi hanya dapat diakses role penyimpannya.
+- [ ] Hide dan restore riwayat hanya dapat dilakukan oleh role pemiliknya.
+- [ ] IP address tidak digunakan sebagai sumber atau fallback lokasi perangkat.
 - [ ] Tidak ada pelacakan lokasi tersembunyi.
 - [ ] WebSocket memvalidasi sesi dan otorisasi event.
 - [ ] APK release ditandatangani dengan key yang konsisten.
@@ -593,7 +616,9 @@ Masa retensi log, akses administrator, serta prosedur audit masih perlu ditetapk
 - [ ] Push notification Signals hanya diarahkan ke perangkat primary.
 - [ ] Operasi Starred Messages memvalidasi akses terhadap pesan sumber.
 - [ ] Metadata Starred Messages tidak dapat digunakan untuk memodifikasi pesan asli.
-- [ ] Metadata starred tidak dapat diakses lintas role tanpa otorisasi.
+- [ ] Kepemilikan Starred Messages bersifat role-separated.
+- [ ] Metadata starred hanya dapat diakses oleh role pemiliknya.
+- [ ] Kombinasi message_id dan role tidak dapat memiliki metadata starred duplikat.
 
 ## 16. Hal yang Masih TBD
 
@@ -610,12 +635,13 @@ Masa retensi log, akses administrator, serta prosedur audit masih perlu ditetapk
 - Enkripsi backup dan prosedur pemulihan.
 - Verifikasi tanda tangan manifest update.
 - Prosedur respons insiden.
-- Cakupan kepemilikan Starred Messages: shared atau role-separated.
-- Constraint dan aturan unik metadata Starred Messages berdasarkan cakupan kepemilikannya.
+- Detail constraint dan implementasi unique `(message_id, role)` untuk `chat_message_stars`.
 - Detail validasi dan idempotensi operasi star/unstar.
 - Kebijakan retensi dan penghapusan permanen riwayat lokasi.
 - Detail status permintaan dan sesi Whereabouts.
 - Mekanisme heartbeat, grace period, dan penanganan perangkat offline pada sesi Whereabouts.
+- Batas usia maksimum koordinat terakhir yang dapat digunakan untuk Simpan lokasi.
+- Penanganan idempotensi atau duplikasi request pada penyimpanan snapshot lokasi.
 
 ## 17. Dokumen Terkait
 

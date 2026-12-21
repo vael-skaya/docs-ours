@@ -78,10 +78,7 @@ operasi diizinkan.
 6.  **Efficient client:** pekerjaan jaringan, lokasi, media, dan
     realtime mengikuti batasan baterai serta background execution
     Android.
-7.  **Explicit persistence:** data yang disimpan permanen harus
-    mengikuti perilaku fitur yang disepakati; contoh pentingnya adalah
-    riwayat lokasi hanya disimpan ketika pengguna memilih "Simpan
-    pelacakan".
+7. **Explicit persistence:** data permanen hanya disimpan sesuai tindakan dan perilaku fitur yang disepakati. Contohnya, riwayat lokasi hanya dibuat melalui tindakan eksplisit "Simpan lokasi", yang menyimpan satu snapshot koordinat terbaru dari sesi pelacakan aktif.
 8.  **Recoverable:** kegagalan jaringan dan proses aplikasi harus
     ditangani tanpa menganggap operasi berhasil sebelum backend
     mengonfirmasi.
@@ -313,7 +310,20 @@ hanya saat login.
 5. Sesi dihentikan ketika peminta menghentikan pelacakan, meninggalkan halaman, atau sesi berakhir. Backend memperbarui status sesi dan memberi tahu perangkat target agar menghentikan layanan lokasi. Perangkat target juga harus menghentikan layanan ketika menerima perintah penghentian atau mendeteksi bahwa sesi sudah tidak valid.
 6.  Riwayat permanen hanya dibuat ketika peminta melakukan tindakan simpan secara eksplisit.
 
-Expiry 5 menit hanya berlaku untuk request awal yang belum mendapat respons, bukan durasi maksimum sesi yang sudah berjalan. Pelacakan background/layar terkunci tunduk pada izin, foreground service, network availability, battery optimization, dan pembatasan Android atau produsen perangkat. Keberhasilan dan interval 3–5 detik tidak dapat dijamin pada semua kondisi. Jika perangkat offline atau tidak dapat memproses request, aplikasi harus menampilkan keadaan gagal/tertunda yang jujur. IP-based location, jika kelak digunakan, harus ditandai sebagai perkiraan dengan akurasi rendah dan tidak disamakan dengan GPS.
+Expiry 5 menit hanya berlaku untuk request awal yang belum mendapat respons, bukan durasi maksimum sesi yang sudah berjalan. Pelacakan background/layar terkunci tunduk pada izin, foreground service, network availability, battery optimization, dan pembatasan Android atau produsen perangkat. Keberhasilan dan interval 3–5 detik tidak dapat dijamin pada semua kondisi. Jika perangkat offline atau tidak dapat memproses request, aplikasi harus menampilkan keadaan gagal/tertunda yang jujur. IP-based location tidak digunakan sebagai sumber koordinat perangkat maupun fallback lokasi. Jika lokasi perangkat tidak tersedia atau tidak dapat divalidasi, sistem harus menampilkan status lokasi tidak tersedia atau menunggu pembaruan berikutnya.
+
+#### Penyimpanan lokasi
+
+Ketika sesi pelacakan masih aktif, peminta dapat memilih tindakan "Simpan lokasi". Sistem menjalankan alur berikut:
+
+1. Peminta memasukkan nama lokasi melalui popup.
+2. Setelah dikonfirmasi, backend mengambil satu titik lokasi terbaru yang telah diterima dan divalidasi dari sesi aktif.
+3. Backend menyimpan snapshot tersebut ke PostgreSQL sebagai riwayat lokasi.
+4. Snapshot dapat diakses kembali oleh role yang melakukan penyimpanan.
+
+Setiap snapshot merupakan satu pasangan latitude dan longitude, bukan seluruh rute perjalanan. Backend menentukan data koordinat berdasarkan sesi yang valid dan tidak menerima koordinat sembarang dari client sebagai sumber utama penyimpanan.
+
+Apabila tidak tersedia koordinat terbaru yang memenuhi persyaratan validitas, backend tidak boleh membuat riwayat lokasi dengan data yang tidak valid atau kedaluwarsa.
 
 Pemilihan perangkat Whereabouts tidak bergantung pada status primary device. Perangkat yang dipilih harus memiliki `owner_role` sesuai role tujuan dan masih terdaftar aktif.
 
@@ -441,9 +451,10 @@ penghapusan data masih perlu dirinci dalam dokumen Security.
 - Whereabouts menggunakan pemilihan satu perangkat aktif berdasarkan `owner_role`, bukan primary device.
 - Signals menggunakan primary device berdasarkan `owner_role` sebagai target push notification.
 - Perangkat non-primary tetap dapat mengakses Signals melalui sesi role yang valid.
-- Starred Messages pada Our Chats direncanakan sebagai metadata terpisah dari isi pesan sumber; cakupan kepemilikannya masih menunggu keputusan final.
+- Starred Messages pada Our Chats disimpan sebagai metadata terpisah dari isi pesan sumber. Kepemilikan metadata menggunakan pendekatan role-separated, sehingga bintang yang dibuat dalam role Sakha dan Aya dikelola secara independen.
 - Appearance dan Color Theme disimpan secara terpisah untuk masing-masing role.
 - Games diakses melalui Home dan katalog Games, bukan melalui item bottom navigation tersendiri.
+- Batas maksimal usia koordinat terbaru yang masih dianggap valid untuk tindakan "Simpan lokasi".
 
 ### Belum ditentukan (TBD)
 

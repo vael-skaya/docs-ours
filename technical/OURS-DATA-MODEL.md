@@ -33,7 +33,7 @@ Rancangan mengikuti keputusan produk berikut:
 - Signals memiliki masa berlaku 24 jam.
 - Our Chats merupakan arsip hasil impor, bukan sistem chat realtime.
 - Setiap pesan hasil parsing disimpan sebagai satu record tersendiri.
-- Whereabouts bersifat on-demand. Riwayat lokasi permanen hanya dibuat melalui tindakan eksplisit **“Simpan pelacakan”** dan hanya dapat dilihat oleh role yang menyimpannya.
+- Whereabouts bersifat on-demand. Riwayat lokasi permanen hanya dibuat melalui tindakan eksplisit **“Simpan lokasi”**. Setiap penyimpanan menghasilkan satu snapshot baru yang dapat dilihat oleh role penyimpannya.
 
 ## 2. Prinsip Pemodelan
 
@@ -665,7 +665,7 @@ Aturan:
 - Status Starred Messages tidak disimpan langsung pada record pesan.
 - Metadata bintang dikelola melalui entitas terpisah agar perubahan status tidak mengubah data sumber pesan.
 - Setiap metadata bintang harus merujuk pada pesan yang valid.
-- Cakupan kepemilikan metadata bintang masih menunggu keputusan final.
+- Kepemilikan metadata bintang bersifat role-separated dan dikelola melalui entitas `chat_message_stars`.
 
 ### 6.3 Parsing dan Import
 
@@ -727,7 +727,7 @@ Metadata ini dipisahkan dari `chat_messages` agar status bintang tidak mengubah 
 
 #### `chat_message_stars`
 
-Entitas konseptual untuk menyimpan status bintang pada pesan.
+Entitas untuk menyimpan status bintang berdasarkan pesan dan role yang melakukan penandaan.
 
 Kolom konseptual:
 
@@ -735,20 +735,25 @@ Kolom konseptual:
 |---|---|
 | `id` | UUID primary key |
 | `message_id` | FK ke `chat_messages.id` |
+| `role` | Role pemilik status bintang: `sakha` atau `aya` |
 | `created_at` | Waktu pesan ditandai |
 | `updated_at` | Waktu perubahan terakhir |
 
 Ketentuan:
 
-- Satu pesan dapat memiliki metadata bintang atau tidak.
+- Kepemilikan Starred Messages bersifat role-separated.
+- Sakha hanya dapat melihat dan mengelola metadata bintang milik role Sakha.
+- Aya hanya dapat melihat dan mengelola metadata bintang milik role Aya.
+- Satu pesan dapat memiliki metadata bintang untuk kedua role secara independen.
+- Kombinasi `message_id + role` harus unik.
+- Membatalkan tanda bintang hanya menghapus metadata milik role yang melakukan tindakan tersebut.
 - Operasi membintangi dan membatalkan bintang tidak mengubah isi pesan, pengirim, maupun timestamp sumber.
 - Status bintang harus tetap tersedia setelah aplikasi ditutup dan dibuka kembali.
 - Status bintang tidak boleh disimpulkan dari isi teks pesan.
 - Metadata sumber dari WhatsApp dapat dievaluasi secara terpisah dan tidak otomatis menjadi status bintang Ours.
-- Operasi perubahan harus memvalidasi hak akses terhadap pesan terkait.
-- Cakupan kepemilikan metadata masih TBD: role-separated atau shared.
+- Operasi perubahan harus memvalidasi hak akses terhadap pesan terkait dan role session aktif.
 
-Struktur final, constraint keunikan, dan relasi kepemilikan akan ditentukan setelah cakupan Starred Messages dikunci.
+Struktur konseptual kepemilikan dan pemisahan metadata telah ditetapkan. Detail endpoint dan constraint fisik final ditentukan pada tahap implementasi.
 
 ### 6.6 Batas Fitur Our Chats
 
@@ -1080,11 +1085,15 @@ Aturan:
 - Update yang lebih lama tidak boleh menimpa data terbaru yang telah diterima dan divalidasi.
 - Ketika sesi dihentikan, record lokasi terbaru tetap dapat tersedia sebagai lokasi terakhir yang diterima, tetapi tidak boleh ditampilkan sebagai lokasi yang sedang diperbarui.
 - Data lokasi terbaru bukan riwayat perjalanan dan tidak otomatis dipindahkan ke `saved_location_history`.
+- Update pada `latest_locations` tidak memperbarui atau menghapus snapshot yang telah tersimpan pada `saved_location_history`.
+- Satu perangkat dapat memiliki banyak record `saved_location_history` yang berasal dari sesi tracking berbeda maupun sesi yang sama.
 - Koordinat presisi tidak boleh masuk ke log aplikasi umum.
 
 ### 9.4 `saved_location_history`
 
-Menyimpan snapshot lokasi yang secara eksplisit dipilih pengguna melalui tindakan **“Simpan pelacakan”**.
+Menyimpan snapshot lokasi yang secara eksplisit dipilih pengguna melalui tindakan **“Simpan lokasi”**.
+
+Setiap tindakan penyimpanan yang berhasil menghasilkan satu record baru. Record yang sudah ada tidak diperbarui atau ditimpa oleh penyimpanan berikutnya.
 
 Kolom konseptual:
 
@@ -1092,15 +1101,15 @@ Kolom konseptual:
 |---|---|
 | `id` | UUID primary key |
 | `location_request_id` | FK ke permintaan lokasi |
-| `tracking_session_id` | FK ke sesi tracking, nullable |
+| `tracking_session_id` | FK ke sesi tracking aktif yang menghasilkan lokasi |
 | `device_id` | FK ke perangkat target |
-| `name` | Nama riwayat yang diberikan pengguna |
+| `name` | Nama lokasi yang diberikan pengguna |
+| `latitude` | Koordinat latitude |
+| `longitude` | Koordinat longitude |
+| `accuracy_m` | Estimasi akurasi dalam meter, nullable |
 | `altitude` | Ketinggian, nullable |
 | `speed` | Kecepatan, nullable |
 | `heading` | Arah pergerakan, nullable |
-| `latitude` | Koordinat latitude |
-| `longitude` | Koordinat longitude |
-| `accuracy_m` | Estimasi akurasi |
 | `source` | Sumber lokasi |
 | `location_label` | Label lokasi, nullable |
 | `captured_at` | Waktu lokasi diambil |
@@ -1110,15 +1119,24 @@ Kolom konseptual:
 
 Aturan:
 
-- Riwayat hanya dibuat melalui tindakan eksplisit **“Simpan pelacakan”**.
-- Aplikasi wajib meminta konfirmasi sebelum menyimpan.
-- Pengguna wajib memberikan nama riwayat.
-- Backend tidak boleh membuat riwayat secara otomatis dari update lokasi biasa.
+- Riwayat hanya dibuat melalui tindakan eksplisit **“Simpan lokasi”** ketika sesi tracking masih aktif.
+- Aplikasi meminta pengguna memberikan nama lokasi sebelum penyimpanan.
+- Setiap penyimpanan menghasilkan satu snapshot dari satu titik koordinat.
+- Backend mengambil koordinat terbaru yang telah divalidasi dari sesi tracking terkait.
+- Klien tidak menjadi sumber kebenaran koordinat yang disimpan.
+- `tracking_session_id` wajib mengacu pada sesi tracking aktif yang valid.
+- Backend memvalidasi usia dan kualitas data lokasi sebelum menyimpan snapshot.
+- Setiap record menyimpan satu pasangan latitude dan longitude, bukan seluruh rute perjalanan.
+- Pengguna dapat menyimpan banyak lokasi, termasuk beberapa lokasi dari sesi tracking yang sama.
+- Record baru tidak menimpa record lokasi sebelumnya.
+- Snapshot yang sudah tersimpan tidak berubah ketika `latest_locations` menerima pembaruan.
+- Backend menentukan `saved_by_role` berdasarkan session terautentikasi.
 - Riwayat terikat pada `saved_by_role`.
-- Sakha dapat menyimpan hasil pelacakan perangkat Aya, tetapi riwayat tersebut hanya dapat dilihat oleh Sakha. Aya berlaku sebaliknya.
-- Backend memeriksa `saved_by_role` pada setiap operasi baca, ubah visibilitas, dan pulihkan.
-- Data yang disimpan mempertahankan koordinat, waktu pengambilan, accuracy, source, serta informasi lokasi lain yang tersedia.
-- Penyimpanan tidak boleh mengubah data lokasi asli.
+- Sakha dapat menyimpan lokasi perangkat Aya, tetapi hanya Sakha yang dapat melihat dan mengelola record tersebut. Aya berlaku sebaliknya.
+- Backend memeriksa `saved_by_role` pada setiap operasi daftar, detail, hide, dan restore.
+- Jika lokasi terbaru tidak tersedia, tidak valid, atau terlalu lama, penyimpanan harus ditolak atau ditunda.
+- Batas usia maksimum lokasi yang dapat disimpan ditetapkan pada implementasi.
+- Seluruh record disimpan di PostgreSQL.
 - Riwayat tidak memiliki penghapusan otomatis berdasarkan umur pada rancangan awal.
 - Aksi hide menerapkan soft hide (`hidden`), bukan penghapusan fisik.
 - Data yang disembunyikan dapat dipulihkan melalui restore menjadi `active`.
@@ -1190,7 +1208,7 @@ erDiagram
   TRACKING_SESSIONS ||--o{ SAVED_LOCATION_HISTORY : produces
 
   CHAT_IMPORTS ||--o{ CHAT_MESSAGES : imports
-  CHAT_MESSAGES ||--o| CHAT_MESSAGE_STARS : starred_by
+  CHAT_MESSAGES ||--o{ CHAT_MESSAGE_STARS : starred_by
   CONVERSATIONS ||--o{ CHAT_MESSAGES : contains
   CHAT_MESSAGES ||--o{ CHAT_MESSAGE_ATTACHMENTS : has
 
@@ -1278,9 +1296,10 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Index pesan berdasarkan `import_id`.
 - Unique fingerprint pesan dengan cakupan conversation dan identitas sumber yang telah ditetapkan.
 - Index attachment berdasarkan `message_id`.
-- Unique constraint pada `chat_message_stars.message_id` apabila kebijakan final menetapkan satu metadata bintang per pesan.
-- Index `chat_message_stars.message_id` untuk pencarian metadata berdasarkan pesan.
-- Constraint kepemilikan pada metadata bintang harus mengikuti keputusan final cakupan Starred Messages.
+- Unique constraint pada kombinasi `chat_message_stars.message_id + role` agar satu pesan hanya memiliki satu status bintang untuk setiap role.
+- Index `chat_message_stars.message_id + role` untuk pencarian metadata berdasarkan pesan dan role.
+- Check constraint `chat_message_stars.role` hanya menerima `sakha` atau `aya`.
+- Foreign key `chat_message_stars.message_id` mengarah ke `chat_messages.id`.
 - Check constraint untuk `sender_role` dan status import.
 - Validasi bahwa `aya_username` dan `sakha_username` tidak kosong sebelum import diproses.
 
@@ -1425,7 +1444,10 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Fingerprint awal menggunakan SHA-256 atas representasi pesan kanonis.
 - Starred Messages disimpan sebagai metadata terpisah dari record pesan asli.
 - Status bintang tidak mengubah isi, pengirim, atau timestamp pesan.
-- Cakupan kepemilikan Starred Messages masih TBD.
+- Kepemilikan Starred Messages bersifat role-separated.
+- Sakha dan Aya memiliki status bintang yang independen terhadap pesan sumber yang sama.
+- Metadata Starred Messages disimpan terpisah dari record pesan asli melalui `chat_message_stars`.
+- Kombinasi `message_id + role` menjadi identitas unik metadata bintang.
 - Timestamp asli dan timestamp hasil normalisasi disimpan terpisah.
 - Pencocokan nama pengirim menggunakan exact match setelah trim dan Unicode NFC.
 
@@ -1433,20 +1455,19 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 
 - Whereabouts menargetkan satu perangkat berdasarkan `owner_role`.
 - Jika terdapat beberapa perangkat aktif pada role tujuan, peminta memilih perangkat.
-- Update lokasi terbaru dipisahkan dari riwayat permanen.
-- Riwayat hanya dibuat melalui tindakan **“Simpan pelacakan”**.
-- Riwayat lokasi hanya dapat dilihat oleh role yang menyimpannya.
-- Riwayat menggunakan soft hide dan restore.
-- Nama fitur yang ditampilkan kepada pengguna adalah Jejak, sedangkan identifier internal tetap `whereabouts`.
-- Pemilihan perangkat menggunakan `owner_role`, bukan primary device.
-- Jika terdapat beberapa perangkat yang memenuhi syarat, peminta memilih satu perangkat.
 - Satu sesi tracking hanya menggunakan satu perangkat target.
 - Masa berlaku awal permintaan lokasi adalah lima menit dan tidak menjadi batas durasi sesi yang sudah dimulai.
 - Update lokasi hanya diterima untuk sesi yang masih valid dan aktif.
-- Lokasi terbaru dipisahkan dari riwayat permanen.
-- Lokasi terakhir yang diterima dapat tetap tersedia setelah sesi berhenti, tetapi tidak boleh dianggap sebagai lokasi live.
-- Riwayat hanya disimpan melalui tindakan eksplisit “Simpan pelacakan”, setelah konfirmasi dan pemberian nama.
-- Riwayat terikat pada `saved_by_role` dan dapat disembunyikan serta dipulihkan tanpa penghapusan fisik.
+- `latest_locations` menyimpan satu lokasi terbaru untuk setiap perangkat dan dapat diperbarui oleh update lokasi baru.
+- `saved_location_history` menyimpan snapshot lokasi yang dipilih secara eksplisit oleh pengguna.
+- Setiap tindakan Simpan lokasi menghasilkan satu record baru, tanpa menimpa record sebelumnya.
+- Satu snapshot berisi satu pasangan koordinat dari lokasi terbaru yang telah divalidasi pada sesi tracking aktif.
+- Pengguna dapat menyimpan banyak lokasi dari sesi yang sama maupun sesi berbeda.
+- Snapshot disimpan di PostgreSQL dan tidak berubah ketika lokasi terbaru diperbarui.
+- Riwayat terikat pada `saved_by_role` dan hanya dapat dilihat serta dikelola oleh role yang menyimpannya.
+- Riwayat menggunakan soft hide dan restore.
+- Tidak ada penghapusan otomatis berdasarkan umur pada rancangan awal.
+- Nama fitur yang ditampilkan kepada pengguna adalah Jejak, sedangkan identifier internal tetap `whereabouts`.
 - Riwayat dapat dibuka melalui Google Maps.
 
 **Fitur mendatang**
@@ -1475,9 +1496,9 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 18. Struktur final metadata Starred Messages dan constraint keunikannya.
 19. Detail status permintaan lokasi, termasuk diterima, ditolak, kedaluwarsa, dan gagal.
 20. Kebijakan heartbeat, grace period, dan penanganan sesi ketika perangkat target offline.
-21. Struktur penyimpanan riwayat apabila satu sesi menghasilkan banyak titik lokasi.
-22. Kebijakan apakah riwayat menyimpan seluruh titik lokasi sesi atau snapshot lokasi tertentu.
-23. Kebijakan pembatasan ukuran dan jumlah data riwayat lokasi.
+21. Batas usia maksimum lokasi terbaru yang masih dianggap valid untuk tindakan Simpan lokasi.
+22. Detail constraint dan strategi transaksi ketika membuat snapshot lokasi agar tidak terjadi penyimpanan ganda akibat request berulang.
+23. Kebijakan pembatasan ukuran dan jumlah record riwayat lokasi jika diperlukan pada skala penggunaan mendatang.
 
 ## 15. Dokumen Terkait
 
