@@ -575,6 +575,11 @@ Rekomendasi:
 - Setiap pekerjaan yang berhasil di-claim memiliki `lease_owner` dan `lease_expires_at`.
 - `lease_owner` mengidentifikasi instance worker yang sedang memegang pekerjaan.
 - Identifier `lease_owner` harus unik untuk setiap instance proses worker dan tidak boleh menggunakan identifier service statis yang dipakai bersama oleh beberapa instance.
+- Setiap proses claim yang berhasil harus menghasilkan `lease_token` baru yang unik, meskipun pekerjaan diambil kembali oleh instance worker yang sama.
+- `lease_owner` mengidentifikasi instance proses worker, sedangkan `lease_token` mengidentifikasi kepemilikan spesifik dari satu proses claim.
+- Setiap pembaruan hasil, status, checkpoint, atau perpanjangan lease harus memvalidasi `lease_owner`, `lease_token`, dan lease yang masih berlaku secara atomik.
+- Worker yang menggunakan `lease_token` lama tidak boleh memperbarui pekerjaan setelah pekerjaan berhasil di-claim kembali.
+- Ketika ownership berubah, seluruh eksekusi sebelumnya dianggap kehilangan hak untuk memperbarui pekerjaan.
 - Worker hanya boleh memperbarui pekerjaan apabila identifier kepemilikan masih sesuai dan lease belum kedaluwarsa.
 - Perpanjangan lease hanya dapat dilakukan oleh worker yang masih memiliki pekerjaan tersebut.
 - Worker yang kehilangan ownership tidak boleh melanjutkan perubahan status atau hasil pekerjaan.

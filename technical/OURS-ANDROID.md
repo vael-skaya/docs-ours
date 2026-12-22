@@ -446,6 +446,9 @@ Ketentuan:
 - Payload FCM tidak boleh dianggap sebagai sumber kebenaran status resource.
 - Penanganan permission, token refresh, serta kondisi aplikasi foreground dan background harus mengikuti lifecycle dan ketentuan Android.
 - Kegagalan memproses push tidak boleh menyebabkan aplikasi menganggap resource backend telah berhasil diperbarui.
+- Jika aplikasi harus mengendalikan deduplikasi sebelum notifikasi ditampilkan, mekanisme pengiriman FCM harus memungkinkan aplikasi memproses payload terlebih dahulu sebelum membuat notifikasi Android.
+- Penanganan notifikasi tidak boleh bergantung pada tampilan otomatis FCM yang melewati mekanisme deduplikasi aplikasi.
+- Pembuatan atau pembaruan notifikasi Android harus menggunakan hasil pemeriksaan `notification_id` dari penyimpanan lokal yang persisten.
 
 Detail implementasi penyimpanan identifier, masa penyimpanan catatan deduplikasi, dan pengelolaan notifikasi ditetapkan ketika integrasi FCM dimulai.
 
