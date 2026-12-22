@@ -429,6 +429,27 @@ Ketentuan:
 
 WebSocket atau Socket.IO digunakan untuk kebutuhan realtime ketika koneksi tersedia. HTTP API tetap menjadi jalur utama untuk pengambilan dan perubahan data umum.
 
+### 15.1 Push Notification Handling
+
+Push notification menggunakan Firebase Cloud Messaging (FCM).
+
+Ketentuan:
+
+- Payload push menggunakan `notification_id` yang diterbitkan backend sebagai identifier notifikasi internal.
+- Android harus mempertahankan `notification_id` ketika memproses pesan FCM.
+- Pengiriman ulang dengan `notification_id` yang sama tidak boleh menghasilkan notifikasi internal atau tampilan notifikasi baru yang dianggap sebagai event berbeda.
+- Android harus menerapkan deduplikasi berdasarkan `notification_id`, termasuk ketika notifikasi sebelumnya masih tampil, sudah diproses, atau telah ditutup pengguna.
+- Notification tag dan identifier notifikasi Android dapat digunakan untuk mengelola tampilan serta pembaruan notifikasi yang sama.
+- Android harus memiliki mekanisme pencatatan identifier notifikasi yang telah diproses menggunakan penyimpanan lokal yang sesuai.
+- Pencatatan identifier tidak boleh hanya bergantung pada state Activity, ViewModel, atau proses aplikasi yang dapat hilang ketika aplikasi dihentikan.
+- Push notification hanya berfungsi sebagai pemberitahuan. Untuk memperoleh detail resource, aplikasi tetap menggunakan API dengan autentikasi dan otorisasi yang sesuai.
+- Payload FCM tidak boleh dianggap sebagai sumber kebenaran status resource.
+- Penanganan permission, token refresh, serta kondisi aplikasi foreground dan background harus mengikuti lifecycle dan ketentuan Android.
+- Kegagalan memproses push tidak boleh menyebabkan aplikasi menganggap resource backend telah berhasil diperbarui.
+
+Detail implementasi penyimpanan identifier, masa penyimpanan catatan deduplikasi, dan pengelolaan notifikasi ditetapkan ketika integrasi FCM dimulai.
+
+
 ## 16. Lifecycle dan Background Execution
 
 Android memiliki batasan terhadap pekerjaan yang berjalan ketika aplikasi berada di background.

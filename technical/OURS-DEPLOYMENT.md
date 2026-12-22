@@ -356,6 +356,18 @@ Komponen yang perlu dipantau:
 - Koneksi realtime.
 - Kegagalan pengiriman push notification apabila metrik tersedia.
 
+Monitoring background worker perlu mencakup:
+
+- Status dan jumlah instance worker aktif.
+- Jumlah pekerjaan yang menunggu diproses.
+- Umur pekerjaan tertua yang belum selesai.
+- Jumlah pekerjaan yang sedang diproses.
+- Jumlah lease yang kedaluwarsa.
+- Jumlah pekerjaan yang berhasil, gagal, dan dijadwalkan ulang.
+- Durasi pemrosesan pekerjaan.
+- Jumlah retry dan kegagalan permanen.
+- Jumlah Chat Import yang tertahan atau gagal diselesaikan.
+
 ### 9.3 Health Check
 
 Backend sebaiknya menyediakan pemeriksaan kesehatan layanan.

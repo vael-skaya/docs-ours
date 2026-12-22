@@ -574,6 +574,10 @@ Rekomendasi:
 - Worker mengambil pekerjaan menggunakan transaksi database dan mekanisme `SELECT ... FOR UPDATE SKIP LOCKED`.
 - Setiap pekerjaan yang berhasil di-claim memiliki `lease_owner` dan `lease_expires_at`.
 - `lease_owner` mengidentifikasi instance worker yang sedang memegang pekerjaan.
+- Identifier `lease_owner` harus unik untuk setiap instance proses worker dan tidak boleh menggunakan identifier service statis yang dipakai bersama oleh beberapa instance.
+- Worker hanya boleh memperbarui pekerjaan apabila identifier kepemilikan masih sesuai dan lease belum kedaluwarsa.
+- Perpanjangan lease hanya dapat dilakukan oleh worker yang masih memiliki pekerjaan tersebut.
+- Worker yang kehilangan ownership tidak boleh melanjutkan perubahan status atau hasil pekerjaan.
 - Worker hanya boleh memperbarui pekerjaan yang masih dimilikinya.
 - Worker dapat memperpanjang lease selama pekerjaan masih berjalan.
 - Pekerjaan dengan lease kedaluwarsa dapat diambil kembali oleh worker lain.
@@ -1399,6 +1403,7 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Index `notifications.reference_type + reference_id`.
 - Index `notification_deliveries.notification_id + status`.
 - Index `notification_deliveries.status + next_attempt_at`.
+- Index `notification_deliveries.status + next_attempt_at + lease_expires_at` untuk pencarian delivery yang siap diproses atau perlu diambil kembali setelah lease kedaluwarsa.
 - Unique constraint pada kombinasi `notification_id + device_id + fcm_device_token_id` sesuai kebijakan pengiriman.
 - Check constraint `recipient_role` hanya menerima `sakha` atau `aya`.
 - Check constraint status delivery hanya menerima nilai yang ditetapkan.
@@ -1406,6 +1411,7 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 ### Our Chats
 
 - Index import berdasarkan `created_by_device_id + created_at`.
+- Index `chat_imports.status + lease_expires_at` untuk pencarian import yang menunggu diproses atau perlu dipulihkan setelah lease kedaluwarsa.
 - Index batch berdasarkan `import_id + batch_number` jika tabel batch digunakan.
 - Index pesan berdasarkan `(conversation_id, message_timestamp, id)`.
 - Index pesan berdasarkan `import_id`.
@@ -1434,6 +1440,7 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Unique constraint pada `signal_deliveries.signal_id` untuk memastikan satu delivery per Signal.
 - Index delivery berdasarkan `device_id + delivery_status`.
 - Index delivery berdasarkan `delivery_status + next_attempt_at`.
+- Index `signal_deliveries.delivery_status + next_attempt_at + lease_expires_at` untuk pencarian delivery yang siap diproses atau perlu diambil kembali setelah lease kedaluwarsa.
 - Check constraint untuk role pengirim dan role tujuan.
 - Check constraint status Signals dan delivery.
 

@@ -1087,20 +1087,31 @@ Request menggunakan JSON.
 
 ### 8.8 Server-side Parsing
 
-Alur:
+Alur penerimaan import:
 
 1. Pengguna memilih import file atau input teks.
 2. Pengguna mengisi kedua username.
 3. Aplikasi mengirim sumber dan pemetaan username.
-4. Backend memvalidasi format, ukuran, dan metadata.
-5. Backend memecah percakapan menjadi pesan individual.
-6. Backend mengidentifikasi pengirim.
-7. Backend memetakan pengirim kepada role.
-8. Backend menormalisasi timestamp, konten, dan metadata.
-9. Backend memeriksa duplikasi.
-10. Backend menyimpan pesan.
-11. Backend menyimpan attachment yang didukung ke MinIO.
-12. Backend menyediakan status dan hasil import.
+4. Backend memvalidasi format, ukuran, dan metadata sumber.
+5. Backend menyimpan sumber import secara durable agar tetap tersedia setelah request selesai.
+6. Backend membuat record import dengan status `queued`.
+7. Backend mengembalikan `import_id` dan status awal kepada aplikasi.
+
+Alur pemrosesan asynchronous:
+
+1. Worker mengambil pekerjaan import yang memenuhi syarat melalui mekanisme claim dan lease.
+2. Worker membaca sumber import yang telah disimpan secara durable.
+3. Worker memecah percakapan menjadi pesan individual.
+4. Worker mengidentifikasi pengirim.
+5. Worker memetakan pengirim kepada role.
+6. Worker menormalisasi timestamp, konten, dan metadata.
+7. Worker memeriksa duplikasi.
+8. Worker menyimpan pesan secara bertahap menggunakan batch.
+9. Worker menyimpan attachment yang didukung ke MinIO.
+10. Worker memperbarui checkpoint dan ringkasan hasil setiap batch.
+11. Worker menetapkan status akhir import setelah seluruh pemrosesan selesai.
+
+Mekanisme penyimpanan durable untuk sumber import dan lifecycle penyimpanannya masih perlu ditetapkan. Worker tidak boleh bergantung pada request body atau temporary file yang hanya tersedia selama request HTTP berlangsung.
 
 ### 8.9 Message Record
 
