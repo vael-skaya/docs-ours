@@ -138,6 +138,18 @@ Ketika sesi dihentikan, aplikasi harus memberikan feedback bahwa pelacakan telah
 
 Notifikasi foreground service pada perangkat target harus menjelaskan aktivitas lokasi yang sedang berlangsung sesuai ketentuan Android.
 
+### 6.2 Kondisi Offline dan Lokasi Stale
+
+Ketentuan:
+
+- Aplikasi tidak boleh menampilkan koordinat lama sebagai lokasi terkini yang sedang diperbarui.
+- Jika perangkat target tidak dapat mengirim update lokasi karena jaringan terputus, status lokasi harus dapat dibedakan dari kondisi tracking aktif dengan update normal.
+- Timestamp pengambilan dan penerimaan lokasi harus digunakan untuk membantu menentukan kesegaran data.
+- Data lokasi lama yang belum berhasil dikirim tidak boleh diperlakukan sebagai update lokasi baru hanya karena koneksi kembali tersedia.
+- Update yang tertunda harus tetap mengikuti validasi sequence number dan status tracking session di backend.
+- Jika sesi tracking sudah tidak valid atau dihentikan, aplikasi tidak boleh melanjutkan pengiriman update lokasi untuk sesi tersebut.
+- Aplikasi harus memberikan informasi yang jelas ketika lokasi tidak tersedia atau belum diperbarui.
+
 ## 7. Status konseptual
 
 Status request yang dapat digunakan: `pending`, `fulfilled`, `unavailable`, `expired`, `failed`, dan `cancelled`.

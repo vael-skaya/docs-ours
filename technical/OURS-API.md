@@ -642,6 +642,16 @@ Ketentuannya:
 
 Backend tetap menjadi sumber kebenaran untuk sinkronisasi antarperangkat. Penyimpanan lokal digunakan untuk akses cepat dan mendukung penggunaan offline.
 
+Aturan penanganan konflik:
+
+- Backend tetap menjadi sumber kebenaran versi preferensi.
+- Ketika terjadi konflik versi, Android harus mengambil konfigurasi terbaru dari backend.
+- Perubahan lokal yang belum tersinkronisasi harus tetap dapat diidentifikasi dan tidak boleh hilang secara diam-diam.
+- Android tidak boleh mengulang request menggunakan versi terbaru tanpa terlebih dahulu menangani konflik.
+- Pengguna harus dapat mempertahankan konfigurasi terbaru dari backend atau menerapkan kembali perubahan lokal yang masih diinginkan.
+- Jika perubahan lokal diterapkan kembali, request harus menggunakan `expected_version` terbaru yang telah diperoleh dari backend.
+- Setelah backend menerima perubahan, Android memperbarui cache dan status sinkronisasi berdasarkan respons server.
+
 ## 7. Notification Center
 
 ### 7.1 Overview
@@ -1217,6 +1227,15 @@ Ketentuan:
 - Posisi scroll dipertahankan.
 - Data yang sudah dimuat dapat digunakan dari cache selama masih valid.
 
+Ketentuan konsistensi pagination:
+
+- Pengurutan pesan menggunakan `message_timestamp` secara descending.
+- Jika beberapa pesan memiliki `message_timestamp` yang sama, pengurutan menggunakan `id` sebagai tie-breaker yang stabil.
+- Cursor harus merepresentasikan posisi terakhir berdasarkan kombinasi nilai pengurutan tersebut.
+- Cursor dibuat dan divalidasi oleh backend. Client tidak boleh membentuk cursor sendiri.
+- Pagination harus tetap konsisten ketika beberapa pesan memiliki timestamp identik.
+- Penggabungan hasil beberapa halaman tidak boleh menghasilkan pesan duplikat atau melewatkan pesan yang seharusnya tersedia.
+
 ### 8.14 Starred Messages
 
 Starred Messages merupakan metadata tambahan yang dikelola Ours untuk menandai pesan tertentu.
@@ -1649,7 +1668,9 @@ Ketentuan:
 - Backend memvalidasi hak akses pada setiap operasi baca, detail, hide, dan restore.
 - Jika lokasi terbaru tidak tersedia, tidak valid, atau terlalu lama, backend harus menolak atau menunda penyimpanan.
 - Batas usia maksimum lokasi yang dapat disimpan ditetapkan pada implementasi.
-- Seluruh record disimpan secara permanen di PostgreSQL sampai ada kebijakan penghapusan yang ditetapkan.
+- Seluruh record disimpan di PostgreSQL.
+- Pada rancangan awal, tidak ada penghapusan otomatis berdasarkan umur.
+- Retensi jangka panjang dan kebijakan penghapusan permanen masih mengikuti keputusan kebijakan data Ours.
 - Tidak ada kebijakan penghapusan otomatis berdasarkan usia yang telah ditetapkan.
 - Menyembunyikan riwayat tidak berarti menghapus data permanen dari database.
 - Pengguna dapat membuka koordinat lokasi tersimpan melalui Google Maps.

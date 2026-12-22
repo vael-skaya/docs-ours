@@ -412,6 +412,25 @@ Data lokal bukan pengganti backend sebagai sumber kebenaran untuk data bersama.
 
 Cache harus memiliki aturan invalidasi dan pembaruan yang jelas. Data sensitif tidak boleh disimpan dalam cache tanpa perlindungan yang sesuai.
 
+### 14.1 Cache dan Offline Data Policy
+
+Penyimpanan cache lokal harus mengikuti identitas akun, role, dan resource yang bersangkutan.
+
+Ketentuan:
+
+- Data cache harus dipisahkan berdasarkan akun dan role aktif.
+- Cache milik role Sakha tidak boleh ditampilkan atau digunakan ketika aplikasi sedang berada dalam konteks role Aya, begitu pula sebaliknya.
+- Data lokal hanya boleh digunakan untuk mempercepat pemuatan dan menyediakan akses offline terhadap data yang sebelumnya telah tersedia.
+- Data cache tidak boleh dianggap sebagai sumber kebenaran terbaru ketika backend dapat diakses.
+- Aplikasi harus dapat membedakan data yang masih valid, data yang belum diperbarui, dan data yang belum berhasil disinkronkan.
+- Ketika data ditampilkan dari cache dalam kondisi offline, aplikasi harus memberikan indikasi bahwa data tersebut merupakan salinan lokal.
+- Data sensitif harus disimpan pada penyimpanan internal aplikasi dengan perlindungan yang sesuai.
+- Kredensial autentikasi tidak boleh disimpan sebagai bagian dari cache data fitur.
+- Ketika sesi dinyatakan tidak valid atau perangkat dicabut, aplikasi harus menghentikan akses terhadap cache yang terkait dengan sesi tersebut.
+- Pembersihan cache tidak boleh menghapus data backend.
+
+Masa berlaku cache, batas ukuran penyimpanan lokal, dan strategi pembersihan otomatis ditentukan berdasarkan kebutuhan masing-masing fitur.
+
 ## 15. Networking dan Backend Integration
 
 Komunikasi Android dengan backend menggunakan HTTPS REST API.

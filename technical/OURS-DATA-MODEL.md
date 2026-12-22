@@ -662,6 +662,16 @@ Contoh:
 
 Media tidak perlu disalin secara fisik di MinIO hanya karena direferensikan oleh fitur berbeda. Penggunaan ulang objek harus tetap mengikuti aturan otorisasi setiap resource.
 
+Ketentuan lifecycle media:
+
+- Penghapusan satu relasi media tidak otomatis menghapus objek fisik pada MinIO.
+- Objek media hanya dapat dipertimbangkan untuk penghapusan ketika tidak lagi memiliki referensi yang masih aktif.
+- Pemeriksaan referensi harus mempertimbangkan seluruh fitur yang menggunakan objek tersebut.
+- Proses cleanup harus mencegah penghapusan objek yang masih digunakan oleh resource lain.
+- Penghapusan objek fisik dan pembaruan metadata harus dapat dipulihkan atau direkonsiliasi ketika salah satu proses gagal.
+- Objek yang sedang menunggu penyelesaian upload atau proses relasi tidak boleh dihapus sebelum statusnya dipastikan.
+- Kebijakan masa tunggu sebelum cleanup objek yatim masih TBD.
+
 ## 6. Our Chats
 
 Our Chats menyimpan arsip hasil impor. Tidak ada tabel pesan untuk percakapan realtime baru.

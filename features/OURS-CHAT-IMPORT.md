@@ -339,6 +339,23 @@ Alur konseptual:
 
 Kegagalan satu pesan atau lampiran tidak boleh membuat sistem diam-diam menganggap seluruh impor berhasil.
 
+### 5.3.1 Lifecycle Sumber Import
+
+Sumber import harus memiliki lifecycle penyimpanan yang terpisah dari hasil parsing.
+
+Ketentuan:
+
+- Sumber import harus disimpan secara durable sebelum request awal berakhir.
+- Worker hanya boleh membaca sumber dari penyimpanan yang telah dipastikan tersedia.
+- Sumber mentah tidak boleh disimpan pada lokasi publik.
+- Akses terhadap sumber mentah hanya diberikan kepada proses backend yang memiliki kebutuhan pemrosesan.
+- Sumber harus tetap tersedia selama proses import masih membutuhkan pemrosesan atau pemulihan.
+- Kegagalan worker tidak boleh menyebabkan sumber yang masih diperlukan untuk retry hilang.
+- Sumber mentah dan pesan hasil parsing merupakan dua kategori data yang berbeda dan dapat memiliki kebijakan retensi berbeda.
+- Penghapusan sumber mentah tidak boleh menghapus pesan yang telah berhasil disimpan ke database.
+
+Masa retensi setelah import selesai, mekanisme penghapusan sumber, dan penanganan sumber ketika import dibatalkan masih TBD.
+
 ### 5.4 Hasil impor
 
 Ringkasan hasil impor setidaknya mencakup:

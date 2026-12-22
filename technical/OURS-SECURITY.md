@@ -580,6 +580,50 @@ Log perlu memiliki timestamp, kategori event, identifier internal yang tidak sen
 
 Masa retensi log, akses administrator, serta prosedur audit masih perlu ditetapkan.
 
+### 13.1 Data Retention dan Lifecycle
+
+Setiap kategori data harus memiliki aturan retensi dan lifecycle yang jelas.
+
+Inventaris awal:
+
+| Kategori Data | Lokasi Penyimpanan | Ketentuan Retensi |
+|---|---|---|
+| Data akun dan perangkat | PostgreSQL | Mengikuti lifecycle akun dan perangkat. |
+| Session dan refresh token | PostgreSQL dan Android | Mengikuti masa berlaku serta pencabutan session. |
+| FCM token | PostgreSQL | Token tidak aktif atau invalid tidak boleh digunakan untuk pengiriman. |
+| Notification Center | PostgreSQL | Tidak ada penghapusan otomatis berdasarkan umur pada rancangan awal. |
+| Arsip mentah Chat Import | Penyimpanan privat | Masa retensi masih TBD. |
+| Pesan hasil import | PostgreSQL | Kebijakan retensi dan penghapusan permanen masih TBD. |
+| Media dan attachment | MinIO dan PostgreSQL | Mengikuti relasi resource serta lifecycle media. |
+| Our Memories | PostgreSQL dan MinIO | Kebijakan penghapusan permanen dan media terkait masih TBD. |
+| Latest Location | PostgreSQL | Masa retensi masih TBD. |
+| Saved Location History | PostgreSQL | Tidak ada penghapusan otomatis berdasarkan umur pada rancangan awal. |
+| Log aplikasi dan audit | Sistem logging | Masa retensi masih TBD. |
+| Backup database dan object storage | Storage backup | Masa retensi masih TBD. |
+| Cache Android | Internal app storage | Mengikuti kebijakan penyimpanan lokal aplikasi. |
+
+Ketentuan umum:
+
+- Retensi data harus ditentukan berdasarkan kategori, sensitivitas, kebutuhan operasional, dan kebutuhan fitur.
+- Tidak boleh menganggap seluruh data harus disimpan selamanya hanya karena belum tersedia mekanisme penghapusan.
+- Penghapusan data harus mempertimbangkan relasi antarentitas dan objek media.
+- Penghapusan metadata tidak boleh menyebabkan objek media yang masih digunakan resource lain ikut terhapus.
+- Data yang dihapus dari sistem aktif harus memiliki kebijakan penanganan terhadap cache, backup, dan salinan operasional lainnya.
+- Proses penghapusan permanen harus memiliki otorisasi dan dapat diaudit.
+- Data yang disimpan untuk kebutuhan audit tidak boleh memuat isi privat yang tidak diperlukan.
+- Penghapusan atau pembersihan data tidak boleh merusak integritas referensi database.
+
+**Backup dan salinan lokal:**
+
+- Backup harus mengikuti kebijakan retensi backup tersendiri.
+- Penghapusan data dari database produksi tidak otomatis berarti data tersebut sudah hilang dari backup yang sebelumnya dibuat.
+- Prosedur pemulihan backup harus mempertimbangkan data yang telah dihapus setelah backup dibuat.
+- Cache Android harus memiliki mekanisme invalidasi ketika data tidak lagi boleh digunakan oleh sesi terkait.
+- Salinan sementara yang tidak lagi diperlukan harus dapat dibersihkan melalui mekanisme yang aman.
+- Pemulihan backup tidak boleh secara diam-diam mengaktifkan kembali sesi, token, atau akses perangkat yang telah dicabut.
+
+Durasi retensi, pemicu penghapusan, metode penghapusan, dan kebijakan pengecualian ditentukan sebelum implementasi lifecycle data terkait dinyatakan final.
+
 ## 14. Ancaman yang Perlu Diperhitungkan
 
 | Ancaman | Mitigasi utama |

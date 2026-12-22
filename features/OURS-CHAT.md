@@ -245,9 +245,19 @@ Desain halaman, susunan item, filter, dan perilaku navigasi final masih memerluk
 
 Perubahan metadata bintang harus tersimpan di backend agar tetap tersedia setelah aplikasi ditutup atau perangkat berganti.
 
-Jika operasi gagal, client tidak boleh menampilkan status permanen seolah-olah perubahan telah berhasil disimpan.
+Ketentuan:
 
-Strategi optimistic update, retry, dan penanganan konflik antarperangkat masih perlu ditentukan.
+- Backend menjadi sumber kebenaran status Starred Messages.
+- Aplikasi dapat menggunakan optimistic update untuk memberikan respons UI yang cepat.
+- Perubahan yang belum dikonfirmasi backend harus ditandai sebagai pending synchronization.
+- Ketika koneksi tersedia kembali, aplikasi mengirim perubahan yang masih menunggu sinkronisasi.
+- Retry tidak boleh menghasilkan metadata bintang duplikat.
+- Operasi retry harus mempertahankan tujuan perubahan yang sama dan tidak boleh hanya mengulangi tindakan toggle tanpa mengetahui status terbaru.
+- Ketika backend mengembalikan konflik atau status terbaru berbeda dari cache, aplikasi harus memperbarui state berdasarkan respons backend.
+- Status bintang milik masing-masing role harus tetap terpisah selama proses sinkronisasi.
+- Aplikasi tidak boleh menampilkan perubahan pending sebagai data yang sudah tersimpan permanen.
+
+Detail endpoint, mekanisme idempotensi request, dan format respons konflik ditetapkan pada dokumentasi API ketika implementasi Starred Messages dimulai.
 
 ## 9. Pencarian dan Penjelajahan
 
