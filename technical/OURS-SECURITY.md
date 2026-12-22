@@ -242,24 +242,22 @@ Ketika pengguna berpindah role:
 1. Aplikasi meminta pergantian role kepada backend.
 2. Backend memeriksa sesi role tujuan pada perangkat tersebut.
 3. Backend memastikan perangkat dan sesi masih aktif.
-4. Backend menerbitkan access token sesuai role tujuan.
-5. Aplikasi menggunakan sesi role tujuan.
+4. Backend menerbitkan access token baru sesuai role tujuan.
+5. Aplikasi menggunakan access token untuk role tujuan.
 6. Sesi role sebelumnya tetap dipertahankan selama masih valid.
 
 Pergantian role tidak mengubah `owner_role` perangkat.
 
-Respons pergantian role memberikan kredensial untuk role tujuan:
-
-- Access token baru yang terikat pada role tujuan.
-- Refresh token aktif yang terikat pada role session tujuan.
-
 Ketentuan:
 
+- Respons pergantian role hanya memberikan access token baru untuk role tujuan.
 - Refresh token setiap role session disimpan secara independen oleh aplikasi.
-- Pergantian role tidak menghapus atau mengganti refresh token milik role sebelumnya.
+- Aplikasi menggunakan refresh token yang sudah tersimpan untuk role tujuan ketika membutuhkan access token baru.
+- Pergantian role tidak merotasi, mengganti, atau mencabut refresh token role tujuan.
+- Refresh token role sebelumnya tetap dipertahankan selama session masih valid.
 - Jika role tujuan sudah memiliki session aktif, backend menggunakan session tersebut.
-- Kredensial yang diberikan harus sesuai dengan role tujuan dan perangkat yang sedang terautentikasi.
-- Backend tidak boleh menerbitkan kredensial untuk role yang tidak memiliki session valid pada perangkat tersebut.
+- Backend tidak boleh menerbitkan access token untuk role yang tidak memiliki session valid pada perangkat tersebut.
+- Android tidak boleh menggunakan refresh token dari role lain untuk memperbarui access token.
 
 ## 6. Registrasi, Kuota, dan Pencabutan Perangkat
 

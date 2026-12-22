@@ -420,12 +420,9 @@ Ketika berpindah dari role Aya ke Sakha:
 }
 ```
 
-Backend memastikan perangkat memiliki akses ke role tersebut dan session yang sesuai masih valid.
-
 Respons memberikan access token untuk role tujuan.
 
-Backend memastikan perangkat memiliki akses ke role tersebut dan
-session yang sesuai masih valid.
+Backend memastikan perangkat memiliki akses ke role tersebut dan session yang sesuai masih valid.
 
 **Response:**
 
