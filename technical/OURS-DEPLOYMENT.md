@@ -172,6 +172,27 @@ Rancangan arsitektur proyek menetapkan penggunaan user sistem non-root bernama `
 
 Pilihan process manager dan konfigurasi final masih TBD.
 
+### 5.3.1 Background Worker Service
+
+Background worker dijalankan sebagai layanan terpisah dari HTTP API agar pemrosesan pekerjaan tidak bergantung pada lifecycle request API.
+
+Ketentuan:
+
+- Worker menggunakan source code dan konfigurasi backend yang sesuai dengan revision deployment.
+- Worker dijalankan menggunakan user sistem non-root `ours`.
+- Worker dapat dimulai kembali setelah server reboot.
+- Worker memiliki restart policy untuk menangani proses yang berhenti secara tidak terduga.
+- Worker menggunakan PostgreSQL untuk mengambil dan memperbarui pekerjaan.
+- Worker tidak boleh mengakses pekerjaan tanpa mekanisme claim dan ownership yang valid.
+- Jumlah instance worker dapat disesuaikan berdasarkan kebutuhan pemrosesan.
+- Beberapa instance harus aman berjalan bersamaan dengan mekanisme locking dan lease.
+- Penghentian worker harus memperhatikan pekerjaan yang sedang berjalan.
+- Pekerjaan yang tidak selesai harus dapat dipulihkan oleh worker lain setelah lease kedaluwarsa.
+
+API dan worker dapat menggunakan repository aplikasi yang sama, tetapi lifecycle proses, konfigurasi operasional, dan pemantauannya dipisahkan.
+
+Nama service, command startup, jumlah instance, dan konfigurasi process manager ditentukan ketika deployment mulai diimplementasikan.
+
 ### 5.4 Containerization
 
 Docker atau teknologi container sejenis dapat dipertimbangkan untuk mengisolasi layanan dan menyederhanakan proses deployment.

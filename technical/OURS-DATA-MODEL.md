@@ -519,6 +519,8 @@ Kolom konseptual:
 | `accepted_at` | Waktu FCM menerima permintaan, nullable |
 | `last_error_code` | Kode error terakhir, nullable |
 | `last_error_message` | Informasi error yang aman untuk dicatat, nullable |
+| `lease_owner` | Identifier worker yang sedang memproses pekerjaan, nullable |
+| `lease_expires_at` | Batas waktu kepemilikan pekerjaan, nullable |
 | `created_at` | Waktu record dibuat |
 | `updated_at` | Waktu record diperbarui |
 
@@ -528,6 +530,12 @@ Aturan:
 - Satu delivery record mewakili satu target perangkat dan satu token FCM.
 - Retry memperbarui record delivery yang sama, bukan membuat record baru.
 - Status `accepted` berarti FCM menerima permintaan pengiriman, bukan berarti notifikasi tampil atau dibaca.
+- Pengiriman push menggunakan model at-least-once karena worker dapat mengalami kegagalan setelah FCM menerima pesan tetapi sebelum hasil pengiriman tersimpan di PostgreSQL.
+- Sistem tidak menjamin exactly-once delivery.
+- Setiap notifikasi harus mempertahankan `notification_id` yang sama pada seluruh percobaan pengiriman.
+- Retry tidak boleh membuat notifikasi internal baru hanya karena push sebelumnya belum tercatat berhasil.
+- Android menggunakan `notification_id` sebagai identifier deduplikasi agar pengiriman ulang notifikasi yang sama tidak menghasilkan tampilan notifikasi ganda.
+- Status `accepted` hanya menunjukkan bahwa FCM menerima permintaan pengiriman.
 - Error permanen tidak perlu dicoba ulang.
 - Token FCM yang dinyatakan invalid harus dinonaktifkan.
 - Kebijakan retry dapat ditentukan berdasarkan jenis event atau fitur.
@@ -561,14 +569,44 @@ Pekerjaan background meliputi:
 
 Rekomendasi:
 
-- Worker berjalan terpisah dari proses HTTP API.
-- Pekerjaan harus memiliki status dan waktu eksekusi yang dapat dilacak.
-- Gunakan transaksi database untuk perubahan data yang harus konsisten.
-- Gunakan mekanisme locking atau claim pekerjaan agar beberapa worker tidak mengerjakan pekerjaan yang sama secara bersamaan.
-- Gunakan idempotency key atau unique constraint untuk mencegah pekerjaan menghasilkan data duplikat.
-- Pekerjaan yang gagal sementara dapat dijadwalkan kembali.
-- Pekerjaan yang sudah tidak relevan atau sudah melewati expiry harus dihentikan.
-- Kegagalan worker tidak boleh menghilangkan record notifikasi atau Signals yang sudah dibuat.
+**Claim dan ownership pekerjaan:**
+
+- Worker mengambil pekerjaan menggunakan transaksi database dan mekanisme `SELECT ... FOR UPDATE SKIP LOCKED`.
+- Setiap pekerjaan yang berhasil di-claim memiliki `lease_owner` dan `lease_expires_at`.
+- `lease_owner` mengidentifikasi instance worker yang sedang memegang pekerjaan.
+- Worker hanya boleh memperbarui pekerjaan yang masih dimilikinya.
+- Worker dapat memperpanjang lease selama pekerjaan masih berjalan.
+- Pekerjaan dengan lease kedaluwarsa dapat diambil kembali oleh worker lain.
+- Claim pekerjaan dan pembaruan lease harus dilakukan secara atomik.
+- Pekerjaan terminal tidak boleh di-claim kembali.
+
+**Kegagalan dan pemulihan:**
+
+- Jika worker berhenti sebelum menyelesaikan pekerjaan, lease akan kedaluwarsa.
+- Worker lain dapat mengambil kembali pekerjaan tersebut setelah lease kedaluwarsa.
+- Kegagalan sementara dapat dijadwalkan kembali menggunakan `next_attempt_at`.
+- Kegagalan permanen harus mengakhiri pemrosesan sesuai status terminal pekerjaan.
+- Pembaruan status dan pelepasan lease harus dilakukan secara konsisten.
+- Worker tidak boleh menganggap pekerjaan selesai sebelum hasilnya berhasil disimpan ke PostgreSQL.
+
+**Idempotency dan konkurensi:**
+
+- Pemrosesan pekerjaan harus idempotent agar pekerjaan yang diambil ulang tidak menghasilkan data duplikat.
+- Gunakan transaksi untuk perubahan data yang saling bergantung.
+- Gunakan unique constraint atau idempotency key untuk mencegah duplikasi.
+- Worker harus memeriksa kembali status resource sebelum melakukan efek samping.
+- Pekerjaan yang sudah selesai, gagal permanen, atau kedaluwarsa tidak boleh diproses ulang tanpa mekanisme yang memang diizinkan.
+
+**Pemulihan Chat Import:**
+
+- Import dapat diproses dalam beberapa batch.
+- Penyimpanan pesan, pembaruan jumlah hasil, dan pembaruan `last_processed_message_index` harus dilakukan dalam satu transaksi per batch.
+- Jika worker berhenti, pemrosesan dilanjutkan dari posisi terakhir yang berhasil disimpan.
+- Pesan yang sudah tersimpan tidak boleh dimasukkan kembali sebagai duplikat ketika batch dijalankan ulang.
+- Status `completed`, `completed_with_errors`, dan `failed` merupakan status terminal.
+- Status dan ringkasan import harus mencerminkan hasil pemrosesan yang benar-benar sudah tersimpan.
+
+Detail durasi lease, interval perpanjangan lease, ukuran batch, dan batas retry ditetapkan pada implementasi.
 
 Redis tidak diperlukan hanya untuk kebutuhan awal ini. Kebutuhan message broker tambahan dapat dievaluasi ketika volume pekerjaan meningkat.
 
@@ -636,6 +674,9 @@ Kolom konseptual:
 | `sakha_username` | Nama pengirim pada ekspor WhatsApp yang dipetakan sebagai Sakha |
 | `conversation_name` | Nama percakapan opsional |
 | `status` | Status proses import |
+| `lease_owner` | Identifier worker yang sedang memproses import, nullable |
+| `lease_expires_at` | Batas waktu kepemilikan pekerjaan, nullable |
+| `last_processed_message_index` | Posisi pesan terakhir yang berhasil diproses, nullable |
 | `total_messages` | Jumlah pesan yang ditemukan |
 | `inserted_messages` | Jumlah pesan baru yang disimpan |
 | `duplicate_messages` | Jumlah pesan duplikat |
@@ -926,6 +967,8 @@ Kolom konseptual:
 | `accepted_at` | Waktu FCM menerima permintaan, nullable |
 | `last_error_code` | Kode error terakhir, nullable |
 | `last_error_message` | Informasi error terakhir yang aman, nullable |
+| `lease_owner` | Identifier worker yang sedang memproses pekerjaan, nullable |
+| `lease_expires_at` | Batas waktu kepemilikan pekerjaan, nullable |
 | `created_at` | Waktu record dibuat |
 | `updated_at` | Waktu record diperbarui |
 
