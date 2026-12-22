@@ -424,6 +424,31 @@ Backend memastikan perangkat memiliki akses ke role tersebut dan session yang se
 
 Respons memberikan access token untuk role tujuan.
 
+Backend memastikan perangkat memiliki akses ke role tersebut dan
+session yang sesuai masih valid.
+
+**Response:**
+
+```json
+{
+  "data": {
+    "access_token": "<ours_access_token>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "active_role": "aya"
+  }
+}
+```
+
+Ketentuan:
+- Backend menerbitkan access token baru yang terikat pada role tujuan.
+- Refresh token role tujuan tetap menggunakan token yang sudah
+  tersimpan pada perangkat.
+- Pergantian role tidak merotasi atau mengganti refresh token.
+- Refresh token role sebelumnya tetap dipertahankan selama session
+  masih valid.
+- Aplikasi menggunakan kredensial berdasarkan role yang aktif.
+
 ### 5.5 Session Lifecycle
 
 Pergantian role merupakan perpindahan konteks penggunaan aplikasi. Kedua role session tetap independen dan tidak saling menghapus.
