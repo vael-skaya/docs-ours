@@ -229,7 +229,6 @@ Kolom konseptual:
 | `device_id` | FK ke `devices.id` |
 | `role` | `sakha` atau `aya` |
 | `status` | `active`, `revoked`, atau `expired` |
-| `refresh_token_hash` | Hash refresh token, bukan token mentah |
 | `token_family_id` | Identifier untuk mengelola rotasi dan reuse detection |
 | `created_at` | Waktu sesi dibuat |
 | `last_used_at` | Waktu terakhir digunakan |
@@ -356,6 +355,10 @@ Kolom konseptual:
 | `expires_at` | Waktu kedaluwarsa |
 | `rotated_at` | Waktu token dirotasi, nullable |
 | `revoked_at` | Waktu token dicabut, nullable |
+
+`session_refresh_tokens` merupakan satu-satunya sumber penyimpanan hash refresh token. Tabel `role_sessions` tidak menyimpan salinan hash token.
+
+`token_family_id` pada `role_sessions` mengidentifikasi token family milik sesi tersebut. Seluruh token dalam satu family terhubung melalui `session_id`.
 
 Aturan:
 
@@ -849,6 +852,9 @@ Aturan:
 
 - Satu memory dapat memiliki banyak foto.
 - Satu foto dapat ditandai sebagai cover.
+- Setiap memory hanya boleh memiliki maksimal satu foto dengan `is_cover = true`.
+- Memory boleh belum memiliki foto cover.
+- Perubahan foto cover harus dilakukan dalam satu transaksi agar tidak ada dua foto cover aktif untuk memory yang sama.
 - Urutan foto disimpan melalui `display_order`.
 - Foto disimpan di MinIO.
 - Metadata dan referensi foto disimpan di PostgreSQL.
@@ -1296,7 +1302,9 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Partial unique index untuk satu sesi aktif per `device_id + role`.
 - Index sesi berdasarkan `device_id`, `role`, dan `status`.
 - Index `fcm_device_tokens.device_id + status`.
-- Hash refresh token harus memiliki constraint keunikan sesuai strategi penyimpanan token.
+- `session_refresh_tokens.token_hash` harus memiliki unique constraint agar satu hash token tidak dapat digunakan oleh lebih dari satu record.
+- Setiap `session_refresh_tokens.session_id` harus mengarah ke `role_sessions.id`.
+- Maksimal satu refresh token berstatus `active` untuk setiap `session_id`, dijamin melalui partial unique index.
 
 ### Preferensi Role
 
@@ -1350,6 +1358,7 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Index media berdasarkan `status`.
 - Index `chat_message_attachments.message_id`.
 - Index `memory_photos.memory_id + display_order`.
+- Partial unique index pada `memory_photos.memory_id` untuk record dengan `is_cover = TRUE`, agar setiap memory hanya memiliki maksimal satu foto cover.
 - Index memories berdasarkan `memory_date`.
 
 ### Signals
