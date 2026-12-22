@@ -1740,6 +1740,7 @@ Pemetaan respons penolakan eksplisit dari perangkat target terhadap status akhir
 ```json
 {
   "tracking_session_id": "<tracking_session_id>",
+  "sequence_number": 11,
   "latitude": -6.200000,
   "longitude": 106.816666,
   "accuracy": 12.5,
@@ -1750,6 +1751,16 @@ Pemetaan respons penolakan eksplisit dari perangkat target terhadap status akhir
   "recorded_at": "<ISO-8601 timestamp>"
 }
 ```
+
+Ketentuan `sequence_number`:
+
+- Setiap tracking session memiliki urutan update lokasi sendiri.
+- Android menghasilkan nomor urut yang meningkat secara monoton untuk setiap update dalam sesi tersebut.
+- Nomor urut harus tetap konsisten ketika aplikasi melakukan retry terhadap update yang sama.
+- Backend membandingkan nomor urut dengan `last_location_sequence` pada tracking session.
+- Update hanya diterima apabila nomor urut lebih besar daripada nomor terakhir yang berhasil diterima.
+- Update duplikat atau terlambat tidak boleh mengubah `latest_locations`.
+- Pemeriksaan nomor urut, pembaruan `last_location_sequence`, dan penyimpanan `latest_locations` harus dilakukan secara atomik.
 
 `recorded_at` merupakan waktu pengambilan lokasi oleh perangkat. Backend tetap mencatat waktu penerimaan data.
 

@@ -1069,6 +1069,7 @@ Kolom konseptual:
 | `stop_reason` | Alasan sesi berhenti, nullable |
 | `last_heartbeat_at` | Waktu heartbeat terakhir, nullable |
 | `last_location_received_at` | Waktu update lokasi terakhir diterima backend, nullable |
+| `last_location_sequence` | Nomor urut update lokasi terakhir yang berhasil diterima, default `0` |
 | `created_at` | Waktu record dibuat |
 | `updated_at` | Waktu perubahan |
 
@@ -1099,6 +1100,11 @@ Aturan:
 - Perangkat target juga wajib menghentikan proses tracking ketika mengetahui sesi tidak lagi valid.
 - `last_heartbeat_at` dan `last_location_received_at` merupakan informasi operasional yang berbeda.
 - Penanganan perangkat offline, heartbeat, dan grace period tidak boleh mengubah status sesi secara keliru hanya karena satu update terlambat.
+- Setiap update lokasi dalam satu tracking session memiliki `sequence_number` yang meningkat secara monoton.
+- Backend hanya menerima update dengan `sequence_number` lebih besar daripada `last_location_sequence`.
+- Pemeriksaan dan pembaruan `last_location_sequence` harus dilakukan secara atomik.
+- Update dengan nomor urut yang sama atau lebih kecil dianggap duplikat atau terlambat dan tidak boleh mengubah lokasi terbaru.
+- Penghentian sesi tetap mencegah penerimaan update baru, terlepas dari nomor urutnya.
 
 ### 9.3 `latest_locations`
 
@@ -1293,7 +1299,22 @@ ON devices (owner_role)
 WHERE is_primary = TRUE AND status = 'active';
 ```
 
-Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `owner_role` harus dilakukan dalam transaksi dengan locking yang tepat. Check constraint biasa tidak cukup untuk menjamin batas agregat lintas record.
+Pengecekan batas maksimal empat perangkat aktif dan maksimal dua perangkat per `owner_role` harus dilakukan dalam transaksi.
+
+Untuk registrasi perangkat, backend direkomendasikan menggunakan mekanisme berikut:
+
+1. Mulai transaksi database.
+2. Lock record `google_accounts` terkait menggunakan `SELECT ... FOR UPDATE`.
+3. Periksa apakah `installation_id` sudah terdaftar.
+4. Hitung perangkat dengan status `active` untuk akun tersebut.
+5. Periksa batas maksimal empat perangkat aktif secara keseluruhan.
+6. Periksa batas maksimal dua perangkat aktif berdasarkan `owner_role`.
+7. Buat atau perbarui record perangkat sesuai hasil validasi.
+8. Commit transaksi.
+
+Lock pada record akun membuat proses registrasi perangkat untuk akun yang sama berjalan secara serial sehingga dua transaksi tidak dapat melewati pemeriksaan kuota secara bersamaan.
+
+Jika pemeriksaan gagal, transaksi harus dibatalkan tanpa membuat perangkat baru.
 
 Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian harus memastikan tidak ada dua primary aktif untuk role yang sama pada saat transaksi selesai.
 
@@ -1302,6 +1323,8 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - Partial unique index untuk satu sesi aktif per `device_id + role`.
 - Index sesi berdasarkan `device_id`, `role`, dan `status`.
 - Index `fcm_device_tokens.device_id + status`.
+- Unique constraint pada `fcm_device_tokens.token` untuk memastikan satu token FCM hanya terhubung dengan satu record perangkat.
+- Partial unique index pada `fcm_device_tokens.device_id` untuk record dengan `status = 'active'`, agar satu perangkat hanya memiliki satu token FCM aktif.
 - `session_refresh_tokens.token_hash` harus memiliki unique constraint agar satu hash token tidak dapat digunakan oleh lebih dari satu record.
 - Setiap `session_refresh_tokens.session_id` harus mengarah ke `role_sessions.id`.
 - Maksimal satu refresh token berstatus `active` untuk setiap `session_id`, dijamin melalui partial unique index.
