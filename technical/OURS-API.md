@@ -876,6 +876,13 @@ Ketentuan:
 - Token tidak boleh ditampilkan ke pengguna.
 - Token tidak boleh dicatat pada log umum.
 - Perangkat revoked tidak boleh mendaftarkan atau menggunakan token untuk pengiriman berikutnya.
+- Registrasi token harus menggunakan identitas perangkat dari session yang terautentikasi, bukan `device_id` yang dikirim bebas oleh klien.
+- Jika token baru berbeda dari token aktif sebelumnya, backend menonaktifkan token lama dan mengaktifkan token baru secara atomik.
+- Jika token sama dengan token aktif yang sudah terdaftar pada perangkat tersebut, backend memperlakukan request sebagai pembaruan idempotent.
+- Satu perangkat hanya boleh memiliki satu token FCM aktif.
+- Token FCM yang sama tidak boleh didaftarkan sebagai token aktif pada perangkat berbeda.
+- Registrasi token pada perangkat revoked harus ditolak.
+- Backend harus memvalidasi status perangkat dan session sebelum memperbarui token.
 
 ### 7.10 Push Notification Delivery
 
@@ -897,6 +904,12 @@ Ketentuan:
 - Kebijakan primary device Signals tidak otomatis berlaku untuk semua fitur.
 - Notifikasi tanggal spesial dan fitur mendatang dapat menggunakan Notification Center yang sama.
 - Pengiriman push harus mendukung idempotency.
+- Sebelum setiap percobaan pengiriman, worker harus memvalidasi kembali status perangkat dan token FCM yang menjadi target.
+- Worker hanya boleh mengirim menggunakan token aktif milik perangkat aktif.
+- Token yang sudah dinonaktifkan tidak boleh digunakan untuk retry.
+- Jika FCM mengembalikan error permanen yang menunjukkan token tidak valid atau tidak terdaftar, backend menonaktifkan token terkait.
+- Worker harus menghentikan delivery apabila perangkat atau token tidak lagi memenuhi syarat pengiriman.
+- Request FCM yang sudah berjalan ketika perangkat direvoke tidak dapat ditarik kembali. Namun, tidak boleh ada percobaan pengiriman baru setelah pencabutan terdeteksi.
 
 ### 7.11 Realtime Synchronization
 
@@ -1461,10 +1474,11 @@ Contoh payload data:
 
 ```json
 {
+  "schema_version": "1",
+  "type": "signal_received",
   "notification_id": "<notification_id>",
   "resource_type": "signal",
-  "resource_id": "<signal_id>",
-  "event": "signal_received"
+  "resource_id": "<signal_id>"
 }
 ```
 
@@ -1703,7 +1717,7 @@ Pemetaan respons penolakan eksplisit dari perangkat target terhadap status akhir
 
 ```json
 {
-  "session_id": "<tracking_session_id>",
+  "tracking_session_id": "<tracking_session_id>",
   "latitude": -6.200000,
   "longitude": 106.816666,
   "accuracy": 12.5,
@@ -1728,7 +1742,7 @@ Contoh request:
 ```json
 {
   "name": "Kampung Sakha",
-  "session_id": "<tracking_session_id>"
+  "tracking_session_id": "<tracking_session_id>"
 }
 ```
 

@@ -568,7 +568,6 @@ Hal-hal berikut masih memerlukan keputusan atau perincian lebih lanjut:
 - Detail desain visual final Notification Center.
 - Detail jenis dan variasi Signals selain tipe standar awal.
 - Kebijakan penggantian perangkat utama ketika perangkat utama dicabut atau tidak lagi aktif.
-- Detail endpoint API untuk Notification Center dan pengelolaan Signals.
 - Detail struktur tabel final dan indeks database.
 - Detail implementasi website administratif.
 - Detail observabilitas, monitoring, dan dashboard worker.

@@ -898,11 +898,34 @@ Ketentuan:
 - Pengguna dapat menggunakan tindakan Import to Ours untuk menyalin audio ke Library Ours.
 - Pengguna dapat menghapus folder sumber dari daftar pemindaian tanpa menghapus file aslinya.
 
-Android menggunakan Storage Access Framework untuk memperoleh akses folder yang dipilih pengguna. Karena pemilih folder sistem umumnya memilih satu folder per interaksi, Ours menyediakan tindakan tambah folder berulang sehingga pengguna dapat mengelola banyak folder sumber.
+Ours menyediakan tampilan pemilihan folder sendiri yang memungkinkan pengguna memilih beberapa folder sumber musik sekaligus dalam satu proses.
 
-Akses URI folder yang diberikan pengguna harus dipertahankan menggunakan mekanisme persisted URI permission jika tersedia.
+Implementasi menggunakan Storage Access Framework (SAF) untuk memperoleh akses terhadap direktori yang dipilih pengguna. Karena pemilih direktori standar Android tidak menyediakan pemilihan beberapa direktori sekaligus, Ours perlu mengelola interaksi multi-select melalui tampilan pemilihan folder di dalam aplikasi.
 
-Aplikasi tidak boleh mengasumsikan seluruh lokasi file dapat diakses melalui absolute filesystem path karena Android menerapkan Scoped Storage.
+Ketentuan pemilihan dan pemindaian folder:
+
+- Pengguna dapat memilih beberapa folder dalam satu tampilan pemilihan.
+- Folder dapat ditelusuri secara bertahap melalui struktur direktori yang dapat diakses aplikasi.
+- Pengguna dapat memilih atau membatalkan pilihan folder sebelum mengonfirmasi.
+- Folder yang tidak memiliki file audio tidak perlu ditampilkan sebagai pilihan sumber musik.
+- Akses URI direktori yang diberikan pengguna harus dipertahankan menggunakan persisted URI permission apabila tersedia.
+- Ours tidak boleh mengakses direktori di luar cakupan izin yang diberikan pengguna.
+
+**Optimasi performa pemilihan folder:**
+
+- Jangan memindai seluruh isi storage secara rekursif ketika tampilan pemilihan pertama kali dibuka.
+- Tampilkan direktori secara bertahap sesuai navigasi pengguna.
+- Pemindaian isi direktori dilakukan ketika diperlukan, bukan sekaligus untuk seluruh storage.
+- Gunakan lazy loading pada daftar folder agar hanya item yang diperlukan untuk tampilan yang dimuat.
+- Hindari membaca metadata lengkap setiap file audio hanya untuk menampilkan daftar folder.
+- Pemindaian folder dan deteksi file audio dilakukan melalui pekerjaan asynchronous agar antarmuka tetap responsif.
+- Tampilkan progres atau indikator pemuatan ketika pengambilan isi direktori membutuhkan waktu.
+- Hasil pemindaian yang masih relevan dapat disimpan dalam cache untuk mengurangi pemindaian berulang.
+- Operasi pemindaian harus dapat menangani folder dengan jumlah file dan subfolder yang besar tanpa membekukan UI.
+
+Setelah pengguna mengonfirmasi pilihan, Ours menyimpan referensi folder yang dipilih dan menjalankan pemindaian musik secara terpisah dari proses pemilihan folder.
+
+Aplikasi tidak boleh mengasumsikan seluruh lokasi file dapat diakses melalui absolute filesystem path karena Android menerapkan Scoped Storag
 
 ## 30.3 Library Manifest
 
@@ -1347,7 +1370,7 @@ Konten Home direncanakan mencakup:
 - Sapaan personal.
 - Informasi hubungan yang relevan.
 - Akses cepat ke Jejak dan Signals.
-- Akses ke Ours Chat.
+- Akses ke Our Chats.
 - Akses ke Our Memories.
 - Section Games.
 - Informasi atau aktivitas lain yang relevan.

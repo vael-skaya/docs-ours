@@ -211,6 +211,13 @@ Ketentuan:
 - Token lama tidak dapat digunakan kembali.
 - Reuse token yang sudah dirotasi memicu penanganan keamanan terhadap token family atau sesi terkait.
 - Batas idle dan absolut sesi harus ditentukan sebelum implementasi final.
+- Token family terikat pada satu role session dan tidak digunakan bersama oleh role session lainnya.
+- Penggunaan refresh token yang sudah dirotasi dianggap sebagai indikasi kemungkinan kompromi token.
+- Jika reuse terdeteksi, backend harus mencabut token family dan role session yang terkait.
+- Role session lainnya pada perangkat yang sama tidak otomatis dicabut karena setiap role session memiliki siklus autentikasi independen.
+- Rotasi token harus dilakukan secara atomik untuk mencegah dua request refresh bersamaan menghasilkan beberapa token aktif.
+- Jika dua request menggunakan refresh token yang sama secara bersamaan, hanya satu proses rotasi yang boleh berhasil. Request lainnya harus ditolak dan ditangani sesuai kebijakan deteksi reuse.
+- Access token yang terikat pada session yang dicabut harus langsung ditolak oleh backend.
 
 ### 5.4 Penyimpanan Token Android
 
@@ -220,6 +227,11 @@ Ketentuan:
 - Jangan mencetak header Authorization ke log.
 - Gunakan perlindungan kunci penyimpanan yang sesuai dengan kemampuan Android Keystore.
 - Aplikasi harus menangani penolakan sesi oleh backend dan tidak terus menggunakan kredensial yang sudah tidak berlaku.
+- Access token dan refresh token harus disimpan berdasarkan identitas role session masing-masing.
+- Kredensial Sakha dan Aya tidak boleh saling menimpa.
+- Ketika role berganti, aplikasi menggunakan kredensial yang sesuai dengan role tujuan.
+- Token yang ditolak backend harus segera dianggap tidak valid oleh aplikasi dan tidak digunakan kembali.
+- Penghapusan kredensial lokal tidak boleh dianggap sebagai pengganti pencabutan session di backend.
 
 ### 5.5 Pergantian Role
 
@@ -235,6 +247,19 @@ Ketika pengguna berpindah role:
 6. Sesi role sebelumnya tetap dipertahankan selama masih valid.
 
 Pergantian role tidak mengubah `owner_role` perangkat.
+
+Respons pergantian role memberikan kredensial untuk role tujuan:
+
+- Access token baru yang terikat pada role tujuan.
+- Refresh token aktif yang terikat pada role session tujuan.
+
+Ketentuan:
+
+- Refresh token setiap role session disimpan secara independen oleh aplikasi.
+- Pergantian role tidak menghapus atau mengganti refresh token milik role sebelumnya.
+- Jika role tujuan sudah memiliki session aktif, backend menggunakan session tersebut.
+- Kredensial yang diberikan harus sesuai dengan role tujuan dan perangkat yang sedang terautentikasi.
+- Backend tidak boleh menerbitkan kredensial untuk role yang tidak memiliki session valid pada perangkat tersebut.
 
 ## 6. Registrasi, Kuota, dan Pencabutan Perangkat
 
@@ -264,6 +289,9 @@ Ketika perangkat direvoke, backend harus:
 - Membebaskan slot kuota perangkat aktif.
 - Mempertahankan record perangkat dan metadata audit.
 - Mencatat waktu, aktor administratif, dan alasan pencabutan tanpa menyimpan rahasia.
+- Menonaktifkan seluruh token FCM aktif yang terhubung dengan perangkat tersebut.
+- Memastikan token FCM perangkat revoked tidak dapat digunakan untuk pengiriman baru.
+- Memastikan worker memvalidasi kembali status perangkat dan token sebelum setiap percobaan pengiriman, termasuk retry.
 
 Pemeriksaan status perangkat dan sesi harus diterapkan pada setiap request terlindungi atau melalui mekanisme revocation yang memberikan efek setara.
 
@@ -488,6 +516,14 @@ Retensi lokasi, penghapusan permanen, batas usia koordinat yang dapat disimpan, 
 - Payload push sebaiknya tidak memuat isi privat atau koordinat sensitif.
 - FCM hanya menjadi mekanisme pengiriman, bukan sumber kebenaran.
 - Perangkat revoked tidak boleh menjadi target pengiriman baru.
+- Satu perangkat hanya boleh memiliki satu token FCM aktif.
+- Token FCM harus unik dan tidak boleh digunakan oleh lebih dari satu perangkat.
+- Rotasi token harus menonaktifkan token lama sebelum token baru digunakan untuk pengiriman.
+- Token invalid harus dinonaktifkan dan tidak boleh digunakan kembali.
+- Revoke perangkat harus menonaktifkan seluruh token FCM yang terhubung dengannya.
+- Worker wajib memeriksa status token dan perangkat sebelum pengiriman.
+- Token FCM tidak boleh dicatat dalam log plaintext, termasuk log error dan debugging.
+- Log operasional hanya boleh menyimpan identifier internal token atau informasi error yang sudah disanitasi.
 
 ### WebSocket / Socket.IO
 

@@ -275,14 +275,19 @@ Kolom konseptual:
 | `updated_at` | Waktu perubahan |
 | `last_success_at` | Waktu terakhir FCM menerima pengiriman, nullable |
 
-Aturan:
+**Aturan:**
 
-- Satu perangkat dapat memiliki token FCM yang diperbarui sepanjang siklus hidup instalasi.
+- Satu perangkat hanya boleh memiliki satu token FCM berstatus `active` pada satu waktu.
+- Satu token FCM hanya boleh terhubung dengan satu perangkat.
+- Token FCM dapat berubah sepanjang siklus hidup instalasi aplikasi.
+- Ketika backend menerima token baru untuk perangkat yang sama, token aktif sebelumnya harus dinonaktifkan dan token baru diaktifkan dalam satu transaksi.
+- Jika token yang dikirim sama dengan token aktif yang sudah tersimpan, operasi harus bersifat idempotent dan tidak membuat record duplikat.
 - Token FCM yang sudah tidak valid harus dinonaktifkan.
+- Token dengan status `invalid` tidak boleh digunakan untuk pengiriman berikutnya.
 - Token FCM diperlakukan sebagai data sensitif operasional.
 - Token tidak boleh ditampilkan ke UI atau dicatat dalam log umum.
-- Token yang invalid tidak boleh digunakan untuk pengiriman berikutnya.
 - Perubahan token harus disinkronkan ke backend.
+- Penambahan, pembaruan, dan penonaktifan token harus menjaga agar tidak terdapat lebih dari satu token aktif untuk perangkat yang sama.
 
 ### 3.7 `role_preferences`
 
@@ -334,6 +339,35 @@ Preferensi yang disimpan pada entitas ini:
 Appearance dan Color Theme merupakan dua pengaturan independen. Perubahan salah satunya tidak mengubah nilai pengaturan lainnya.
 
 Preferensi ini berlaku pada seluruh tampilan aplikasi untuk role terkait, bukan hanya pada halaman atau komponen tertentu.
+
+### 3.8 `session_refresh_tokens`
+
+Menyimpan riwayat refresh token yang diterbitkan untuk setiap role session agar proses rotasi, validasi, dan deteksi penggunaan ulang token dapat dilakukan.
+
+Kolom konseptual:
+
+| Kolom | Keterangan |
+|---|---|
+| `id` | UUID primary key |
+| `session_id` | FK ke `role_sessions.id` |
+| `token_hash` | Hash refresh token |
+| `status` | `active`, `rotated`, `revoked`, atau `expired` |
+| `created_at` | Waktu token diterbitkan |
+| `expires_at` | Waktu kedaluwarsa |
+| `rotated_at` | Waktu token dirotasi, nullable |
+| `revoked_at` | Waktu token dicabut, nullable |
+
+Aturan:
+
+- Token mentah tidak boleh disimpan di database.
+- Setiap refresh token terikat pada satu role session.
+- Satu role session hanya boleh memiliki satu refresh token aktif.
+- Setiap rotasi membuat record token baru dan mengubah token sebelumnya menjadi `rotated`.
+- Token yang sudah dirotasi tidak boleh digunakan kembali.
+- Penggunaan kembali token yang sudah dirotasi harus memicu penanganan keamanan terhadap session terkait.
+- Pembuatan dan rotasi token harus dilakukan secara atomik.
+- Token yang telah expired atau revoked tidak boleh digunakan untuk refresh.
+- Riwayat token dipertahankan untuk kebutuhan deteksi reuse dan audit sesuai kebijakan retensi.
 
 ## 4. Notification Center
 
@@ -495,14 +529,21 @@ Aturan:
 - Token FCM yang dinyatakan invalid harus dinonaktifkan.
 - Kebijakan retry dapat ditentukan berdasarkan jenis event atau fitur.
 - Delivery yang sudah selesai atau gagal permanen tidak boleh diproses ulang tanpa tindakan yang memang diizinkan.
+- Sebelum mengirim push, worker harus memastikan token masih berstatus `active` dan perangkat yang terkait masih berstatus `active`.
+- Worker tidak boleh menggunakan token yang telah dinonaktifkan atau perangkat yang telah direvoke.
+- Jika token dinyatakan invalid oleh FCM, backend harus menonaktifkan token tersebut agar tidak digunakan kembali.
+- Perubahan status token dan perangkat harus diperhitungkan sebelum setiap percobaan pengiriman, termasuk retry.
+- Jika perangkat atau token sudah tidak memenuhi syarat, delivery dihentikan tanpa mencoba mengirim menggunakan token tersebut.
 
 **Pemisahan dengan Signals:**
 
-- `notification_deliveries` merupakan catatan pengiriman push generik untuk notifikasi.
-- `signal_deliveries` merupakan catatan delivery khusus resource Signals dan menjadi acuan retry Signals.
-- Untuk push `signal_received`, sistem tidak boleh mengirim dua push identik melalui kedua mekanisme delivery.
-- Implementasi harus menetapkan satu jalur pengiriman FCM yang menjadi eksekutor untuk event tersebut, sedangkan record lainnya berfungsi sebagai referensi/status bisnis jika diperlukan.
+- `notification_deliveries` merupakan catatan sekaligus mekanisme pengiriman push generik untuk notifikasi lintas fitur.
+- `signal_deliveries` merupakan satu-satunya catatan dan mekanisme eksekusi pengiriman push khusus Signals.
+- Notifikasi `signal_received` tetap disimpan dalam tabel `notifications`, tetapi pengiriman push-nya hanya dijalankan melalui `signal_deliveries`.
+- Pembuatan `signal_received` tidak boleh menghasilkan record eksekusi tambahan pada `notification_deliveries`.
+- `signal_deliveries` menjadi sumber kebenaran status, percobaan, dan retry pengiriman push Signals.
 - Jadwal retry khusus Signals mengikuti kebijakan pada bagian Signals, bukan kebijakan retry generik.
+- Worker tidak boleh memproses event Signals melalui kedua mekanisme delivery secara bersamaan.
 
 ### 4.7 Worker dan Penjadwalan
 
@@ -871,7 +912,7 @@ Kolom konseptual:
 | `id` | UUID primary key |
 | `signal_id` | FK ke `signals.id` |
 | `device_id` | FK ke `devices.id` |
-| `fcm_token_id` | FK ke `fcm_device_tokens.id`, nullable |
+| `fcm_device_token_id` | FK ke `fcm_device_tokens.id`, nullable |
 | `delivery_status` | `pending`, `accepted`, atau `failed` |
 | `attempt_count` | Jumlah percobaan pengiriman |
 | `last_attempt_at` | Waktu percobaan terakhir, nullable |
