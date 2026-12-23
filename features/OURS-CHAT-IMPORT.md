@@ -461,7 +461,7 @@ Ketentuan:
 - `message_timestamp` tidak boleh menggunakan `created_at` sebagai fallback.
 - `created_at` dibuat oleh backend/database dan tidak berasal dari arsip maupun client.
 - Timestamp harus konsisten dalam penyimpanan dan konversi timezone.
-- Detail kolom dan tipe data final mengikuti `technical/OURS-DATA-MODEL.md`.
+- Detail kolom dan tipe data final mengikuti `../technical/OURS-DATA-MODEL.md`.
 
 ### 8.3 Prinsip penyimpanan pesan
 
@@ -472,7 +472,7 @@ Ketentuan:
 - Pesan yang gagal diproses tidak boleh dimasukkan sebagai pesan normal tanpa penanda masalah.
 - Timestamp pesan dan timestamp penyimpanan harus tetap terpisah.
 
-Detail kolom, tipe data, constraint, dan relasi final mengikuti `technical/OURS-DATA-MODEL.md`.
+Detail kolom, tipe data, constraint, dan relasi final mengikuti `../technical/OURS-DATA-MODEL.md`.
 
 ## 9. Dukungan Media Bertahap
 

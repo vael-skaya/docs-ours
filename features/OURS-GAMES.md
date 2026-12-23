@@ -351,9 +351,9 @@ Keputusan berikut masih membutuhkan pembahasan dan spesifikasi lebih lanjut:
 ## 13. Related Documentation
 
 - `OURS-UI-UX.md`
-- `OURS-PROJECT-OVERVIEW.md`
+- `../OURS-PROJECT-OVERVIEW.md`
 - `../technical/OURS-ANDROID.md`
-- `../technical/OURS-ARCHITECTURE.md`
+- `../architecture/OURS-ARCHITECTURE.md`
 - `../technical/OURS-API.md`
 - `../technical/OURS-DATA-MODEL.md`
 - `../technical/OURS-SECURITY.md`

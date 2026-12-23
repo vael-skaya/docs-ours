@@ -201,7 +201,7 @@ Prinsip utamanya:
 
 Ours harus terasa hangat dan personal tanpa mengorbankan keterbacaan maupun kemudahan penggunaan.
 
-Detail rancangan halaman dan interaksi dijelaskan pada `features/OURS-UI-UX.md`.
+Detail rancangan halaman dan interaksi dijelaskan pada `../features/OURS-UI-UX.md`.
 
 ## 8. Design System
 
@@ -323,8 +323,8 @@ Ketika role berganti, aplikasi memuat preferensi milik role tujuan, baik dari ca
 
 Detail struktur tabel dan endpoint mengikuti:
 
-- `technical/OURS-DATA-MODEL.md`
-- `technical/OURS-API.md`
+- `OURS-DATA-MODEL.md`
+- `OURS-API.md`
 
 ## 10. Icon System
 

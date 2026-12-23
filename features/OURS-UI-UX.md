@@ -381,7 +381,7 @@ Foreground menggunakan skala sekitar 65% dengan titik pusat sebagai acuan penemp
 
 Warna launcher icon tersebut merupakan identitas aset aplikasi dan berbeda dari pilihan Color Theme di dalam aplikasi. Pengguna yang memilih Skaya Blue maupun Pink tetap menggunakan launcher icon yang sama.
 
-Implementasi aset dan struktur file Android dijelaskan lebih lanjut pada `technical/OURS-ANDROID.md`.
+Implementasi aset dan struktur file Android dijelaskan lebih lanjut pada `../technical/OURS-ANDROID.md`.
 
 ## 4. Games awal
 

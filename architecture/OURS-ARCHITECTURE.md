@@ -142,9 +142,7 @@ Perilaku yang ditetapkan:
 -   Berpindah role mengaktifkan sesi role tujuan yang sudah tersedia.
 -   Revoke administratif mencabut kedua sesi pada perangkat tersebut.
 
-Detail format access token, refresh token, rotasi, masa berlaku,
-penyimpanan token di Android, dan deteksi penyalahgunaan dibahas dalam
-`OURS-SECURITY.md`.
+Detail format access token, refresh token, rotasi, masa berlaku, penyimpanan token di Android, dan deteksi penyalahgunaan dibahas dalam `../technical/OURS-SECURITY.md`.
 
 Setiap sesi role memiliki konteks otorisasi sendiri meskipun berasal dari perangkat yang sama.
 
@@ -221,7 +219,7 @@ Digunakan untuk data relasional dan terstruktur, misalnya:
 -   Permintaan dan hasil lokasi.
 -   Metadata versi atau distribusi aplikasi jika dipilih.
 
-Skema final berada di `technical/OURS-DATA-MODEL.md`.
+Skema final berada di `../technical/OURS-DATA-MODEL.md`.
 
 ### 6.4 MinIO
 

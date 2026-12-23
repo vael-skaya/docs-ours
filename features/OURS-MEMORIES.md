@@ -424,7 +424,7 @@ Ketentuan visual:
 - Tidak menggunakan gradient, blur dekoratif, glow, atau emoji sebagai pengganti ikon.
 - Mengikuti Appearance dan Color Theme yang sedang aktif.
 
-Detail komponen, layout, ukuran foto, interaksi galeri, dan animasi mengikuti `features/OURS-UI-UX.md`.
+Detail komponen, layout, ukuran foto, interaksi galeri, dan animasi mengikuti `OURS-UI-UX.md`.
 
 ## 13. Hal yang Belum Ditentukan
 

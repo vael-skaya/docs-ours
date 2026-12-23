@@ -305,7 +305,7 @@ Prinsip implementasi:
 - Menggunakan animasi untuk memperjelas perubahan state dan kontinuitas navigasi.
 - Memperhatikan performa, aksesibilitas, dan kenyamanan penggunaan.
 
-Detail spacing, ukuran komponen, palet warna, dan motion mengikut/OURS-UI-UX.md`.
+Detail spacing, ukuran komponen, palet warna, dan motion mengikutOURS-UI-UX.md`.
 
 ## 14. Privasi dan Keamanan
 
@@ -338,10 +338,10 @@ Hal berikut masih memerlukan pembahasan sebelum implementasi final:
 
 - `../OURS-PROJECT-OVERVIEW.md`
 - `../architecture/OURS-ARCHITECTURE.md`
-- `/OURS-UI-UX.md`
-- `/OURS-SIGNALS.md`
-- `/OURS-WHEREABOUTS.md`
-- `/OURS-CHAT-IMPORT.md`
+- `OURS-UI-UX.md`
+- `OURS-SIGNALS.md`
+- `OURS-WHEREABOUTS.md`
+- `OURS-CHAT-IMPORT.md`
 - `../technical/OURS-API.md`
 - `../technical/OURS-DATA-MODEL.md`
 - `../technical/OURS-ANDROID.md`

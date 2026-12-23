@@ -108,7 +108,7 @@ Aturan:
 - Perubahan zona waktu untuk tampilan harus dilakukan secara konsisten.
 - Pesan yang memiliki timestamp tidak valid tidak boleh diberi waktu hasil tebakan.
 
-Detail sumber timestamp dan normalisasinya mengikuti `OURS-CHAT-IMPORT.md` dan `OURS-DATA-MODEL.md`.
+Detail sumber timestamp dan normalisasinya mengikuti `OURS-CHAT-IMPORT.md` dan `../technical/OURS-DATA-MODEL.md`.
 
 ### 5.3 Pengelompokan Pesan
 
@@ -324,7 +324,7 @@ Ketentuan:
 7. Konten pesan diperlakukan sebagai data tidak tepercaya dan tidak boleh dieksekusi sebagai HTML, script, atau instruksi aplikasi.
 8. Data lokal harus mengikuti kebijakan perlindungan penyimpanan aplikasi.
 
-Detail keamanan mengikuti `technical/OURS-SECURITY.md`.
+Detail keamanan mengikuti `../technical/OURS-SECURITY.md`.
 
 ## 12. Batas Tanggung Jawab Modul
 
