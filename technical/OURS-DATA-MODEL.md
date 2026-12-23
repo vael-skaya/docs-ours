@@ -550,8 +550,8 @@ Aturan:
 
 - `notification_deliveries` merupakan catatan sekaligus mekanisme pengiriman push generik untuk notifikasi lintas fitur.
 - `signal_deliveries` merupakan satu-satunya catatan dan mekanisme eksekusi pengiriman push khusus Signals.
-- Notifikasi `signal_received` tetap disimpan dalam tabel `notifications`, tetapi pengiriman push-nya hanya dijalankan melalui `signal_deliveries`.
-- Pembuatan `signal_received` tidak boleh menghasilkan record eksekusi tambahan pada `notification_deliveries`.
+- Notifikasi `signal_received` dan `signal_expired` tetap disimpan dalam tabel `notifications`, tetapi pengiriman push-nya hanya dijalankan melalui `signal_deliveries`.
+- Pembuatan notifikasi Signals tidak boleh menghasilkan record delivery tambahan pada `notification_deliveries`.
 - `signal_deliveries` menjadi sumber kebenaran status, percobaan, dan retry pengiriman push Signals.
 - Jadwal retry khusus Signals mengikuti kebijakan pada bagian Signals, bukan kebijakan retry generik.
 - Worker tidak boleh memproses event Signals melalui kedua mekanisme delivery secara bersamaan.
@@ -1629,7 +1629,7 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 13. Mekanisme penggantian primary device ketika perangkat utama dicabut atau tidak aktif perlu ditetapkan.
 14. Detail mekanisme transactional outbox atau penjadwalan pekerjaan background perlu dipastikan saat implementasi worker.
 15. Kebijakan target perangkat dan retry push notification untuk masing-masing fitur perlu ditentukan ketika fitur tersebut dikembangkan.
-16. Jalur pengiriman FCM untuk notifikasi `signal_received` perlu ditetapkan agar `notification_deliveries` dan `signal_deliveries` tidak mengirim push yang sama dua kali.
+16. Implementasi harus memastikan notifikasi `signal_received` dan `signal_expired` hanya diproses melalui `signal_deliveries`, sedangkan delivery push generik fitur selain Signals menggunakan `notification_deliveries`.
 17. Struktur final metadata Starred Messages dan constraint keunikannya.
 18. Detail status permintaan lokasi, termasuk diterima, ditolak, kedaluwarsa, dan gagal.
 19. Kebijakan heartbeat, grace period, dan penanganan sesi ketika perangkat target offline.

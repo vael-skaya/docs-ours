@@ -751,7 +751,8 @@ Status fitur perlu diperbarui seiring perubahan keputusan proyek. Keberadaan fit
 Dokumen ini menjadi gambaran umum proyek. Pembahasan teknis yang lebih rinci dapat dipisahkan ke dokumen berikut ketika kebutuhan dan desainnya sudah cukup matang:
 
 - `architecture/OURS-ARCHITECTURE.md` — arsitektur aplikasi dan backend.
-- `features/OURS-CHATS.md` — format arsip, parser, normalisasi, dan proses impor.
+- `features/OURS-CHAT.md` — antarmuka percakapan, daftar pesan, media, dan Starred Messages.
+- `features/OURS-CHAT-IMPORT.md` — format arsip, parser, normalisasi, deduplikasi, dan proses impor.
 - `features/OURS-MEMORIES.md` — pengelolaan momen dan media.
 - `features/OURS-SIGNALS.md` — mekanisme sinyal dan notifikasi Signals.
 - `features/OURS-WHEREABOUTS.md` — permintaan lokasi, peta, dan riwayat.

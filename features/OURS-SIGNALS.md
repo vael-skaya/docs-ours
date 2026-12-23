@@ -499,8 +499,6 @@ Mencatat hasil pengiriman Signals ke perangkat utama role tujuan.
 
 Kolom konseptual:
 
-Kolom konseptual:
-
 | Kolom | Keterangan |
 |---|---|
 | `id` | UUID primary key |
