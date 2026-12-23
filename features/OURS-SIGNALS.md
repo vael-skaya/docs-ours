@@ -356,6 +356,14 @@ Setiap fitur dapat memiliki aturan penerima dan target perangkat yang berbeda. K
 
 Notification Center tetap menjadi sumber kebenaran. Kegagalan push notification tidak boleh menghapus atau membatalkan notifikasi yang sudah tersimpan di database.
 
+**Pengecualian delivery Signals:**
+
+- Notifikasi yang berasal dari Signals tetap menggunakan Notification Center sebagai penyimpanan notifikasi internal.
+- Pengiriman push `signal_received` dan `signal_expired` tidak menggunakan `notification_deliveries`.
+- Delivery push Signals dicatat dan diproses secara khusus melalui `signal_deliveries`.
+- Delivery generik untuk fitur selain Signals menggunakan `notification_deliveries`.
+- Pemisahan ini hanya berlaku pada mekanisme delivery. Kedua jenis notifikasi tetap mengikuti struktur dan aturan Notification Center.
+
 ### 7.6 Arsip dan Retensi Notifikasi
 
 Notifikasi yang sudah dibaca tetap disimpan sebagai riwayat.
@@ -491,19 +499,23 @@ Mencatat hasil pengiriman Signals ke perangkat utama role tujuan.
 
 Kolom konseptual:
 
+Kolom konseptual:
+
 | Kolom | Keterangan |
 |---|---|
 | `id` | UUID primary key |
 | `signal_id` | Referensi Signals |
 | `device_id` | Perangkat utama yang menjadi target |
-| `fcm_token_id` | Referensi token FCM, nullable |
-| `delivery_status` | Status delivery |
+| `fcm_device_token_id` | Referensi token FCM, nullable |
+| `delivery_status` | `pending`, `accepted`, atau `failed` |
 | `attempt_count` | Jumlah percobaan pengiriman |
-| `last_attempt_at` | Waktu percobaan terakhir |
+| `last_attempt_at` | Waktu percobaan terakhir, nullable |
 | `next_attempt_at` | Jadwal percobaan berikutnya, nullable |
 | `accepted_at` | Waktu FCM menerima permintaan, nullable |
 | `last_error_code` | Kode error terakhir, nullable |
 | `last_error_message` | Informasi error terakhir yang aman, nullable |
+| `lease_owner` | Identifier worker yang sedang memproses pekerjaan, nullable |
+| `lease_expires_at` | Batas waktu kepemilikan pekerjaan, nullable |
 | `created_at` | Waktu record dibuat |
 | `updated_at` | Waktu record diperbarui |
 

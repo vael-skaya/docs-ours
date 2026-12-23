@@ -943,6 +943,15 @@ Ketentuan:
 - Worker harus menghentikan delivery apabila perangkat atau token tidak lagi memenuhi syarat pengiriman.
 - Request FCM yang sudah berjalan ketika perangkat direvoke tidak dapat ditarik kembali. Namun, tidak boleh ada percobaan pengiriman baru setelah pencabutan terdeteksi.
 
+**Pemisahan mekanisme delivery:**
+
+- `notification_deliveries` digunakan untuk mencatat dan menjalankan pengiriman push notification generik lintas fitur selain Signals.
+- Pengiriman push Signals secara khusus menggunakan `signal_deliveries`.
+- Notifikasi `signal_received` dan `signal_expired` tetap dibuat dan disimpan dalam Notification Center melalui tabel `notifications`.
+- Pembuatan notifikasi Signals tidak boleh menghasilkan record delivery pada `notification_deliveries`.
+- Setiap pengiriman push harus diproses melalui tepat satu mekanisme delivery sesuai domain fiturnya.
+- Kedua mekanisme dapat menggunakan infrastruktur FCM dan background worker yang sama, tetapi masing-masing harus mempertahankan record, kebijakan retry, dan lifecycle delivery sendiri.
+
 ### 7.11 Realtime Synchronization
 
 Perubahan Notification Center dapat disinkronkan menggunakan mekanisme realtime Ours apabila koneksi tersedia.
@@ -1568,18 +1577,27 @@ Ketentuan:
 
 ### 9.11 Worker Responsibilities
 
-Worker menangani:
+Worker menangani lifecycle Signals dan delivery push khusus Signals.
+
+Tanggung jawab:
 
 - Pemeriksaan Signals yang melewati `expires_at`.
 - Perubahan status Signals menjadi `expired`.
 - Pembuatan notifikasi expiry untuk kedua role.
-- Pengiriman awal push Signals.
-- Retry delivery yang memenuhi syarat.
+- Pengiriman awal push Signals melalui `signal_deliveries`.
+- Retry delivery Signals yang memenuhi syarat.
 - Penghentian retry setelah expiry.
+- Pembaruan status dan informasi percobaan pada delivery record yang sama.
 
-Worker menggunakan waktu dan status database sebagai sumber kebenaran.
+Worker dapat berjalan dalam infrastruktur background worker yang digunakan fitur Ours lainnya. Namun, pemrosesan delivery Signals harus tetap menggunakan `signal_deliveries`, bukan `notification_deliveries`.
 
-Pekerjaan harus menggunakan mekanisme claim/locking dan idempotency agar beberapa worker tidak memproses event yang sama secara bersamaan.
+Ketentuan:
+
+- Worker tidak boleh memproses satu event Signals melalui kedua mekanisme delivery.
+- Kebijakan retry Signals mengikuti bagian `9.8 Signal Delivery and Retry`.
+- Pengiriman push generik untuk fitur selain Signals mengikuti bagian `7.10 Push Notification Delivery`.
+- Setiap proses harus aman terhadap eksekusi berulang, restart worker, dan beberapa worker yang berjalan bersamaan.
+- Worker menggunakan waktu dan status database sebagai sumber kebenaran.
 
 Detail implementasi worker tidak mengubah kontrak API di atas.
 
