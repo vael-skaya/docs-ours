@@ -570,12 +570,12 @@ Hal-hal berikut memerlukan keputusan sebelum deployment produksi:
 
 ## 16. Dokumen Terkait
 
-- `OURS-PROJECT-OVERVIEW.md` — gambaran umum proyek Ours.
-- `architecture/OURS-ARCHITECTURE.md` — arsitektur sistem dan pembagian tanggung jawab komponen.
-- `technical/OURS-API.md` — kontrak komunikasi Android dan backend.
-- `technical/OURS-DATA-MODEL.md` — struktur data dan relasi database.
-- `technical/OURS-SECURITY.md` — autentikasi, otorisasi, sesi, dan perlindungan data.
-- `technical/OURS-ANDROID.md` — implementasi teknis aplikasi Android.
+- `../OURS-PROJECT-OVERVIEW.md` — gambaran umum proyek Ours.
+- `../architecture/OURS-ARCHITECTURE.md` — arsitektur sistem dan pembagian tanggung jawab komponen.
+- `OURS-API.md` — kontrak komunikasi Android dan backend.
+- `OURS-DATA-MODEL.md` — struktur data dan relasi database.
+- `OURS-SECURITY.md` — autentikasi, otorisasi, sesi, dan perlindungan data.
+- `OURS-ANDROID.md` — implementasi teknis aplikasi Android.
 
 ---
 

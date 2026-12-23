@@ -479,7 +479,7 @@ penghapusan data masih perlu dirinci dalam dokumen Security.
 -   `../technical/OURS-ANDROID.md`
 -   `../technical/OURS-DEPLOYMENT.md`
 -   `../features/OURS-HOME.md`
--   `../features/OURS-CHATS.md`
+-   `../features/OURS-CHAT.md`
 -   `../features/OURS-MEMORIES.md`
 -   `../features/OURS-SIGNALS.md`
 -   `../features/OURS-WHEREABOUTS.md`

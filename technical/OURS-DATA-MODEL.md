@@ -1644,7 +1644,7 @@ Penetapan primary device harus dilakukan dalam transaksi. Proses pergantian haru
 - `OURS-SECURITY.md`
 - `OURS-ANDROID.md`
 - `OURS-DEPLOYMENT.md`
-- `../features/OURS-CHATS.md`
+- `../features/OURS-CHAT.md`
 - `../features/OURS-MEMORIES.md`
 - `../features/OURS-SIGNALS.md`
 - `../features/OURS-WHEREABOUTS.md`

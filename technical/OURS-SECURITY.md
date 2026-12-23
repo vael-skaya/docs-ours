@@ -728,7 +728,7 @@ Durasi retensi, pemicu penghapusan, metode penghapusan, dan kebijakan pengecuali
 - `OURS-API.md`
 - `OURS-ANDROID.md`
 - `OURS-DEPLOYMENT.md`
-- `../features/OURS-CHATS.md`
+- `../features/OURS-CHAT.md`
 - `../features/OURS-WHEREABOUTS.md`
 
 Dokumen terkait tidak otomatis berubah ketika `OURS-SECURITY.md` diperbarui. Setiap perubahan lintas dokumen harus ditinjau secara terpisah agar keputusan arsitektur, API, database, dan keamanan tetap konsisten.

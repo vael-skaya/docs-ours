@@ -314,7 +314,7 @@ Aturan:
 - File foto disimpan di MinIO.
 - Satu objek media dapat digunakan oleh resource berbeda selama otorisasi setiap resource tetap ditegakkan.
 
-Detail constraint dan aturan konsistensi mengikuti `technical/OURS-DATA-MODEL.md`.
+Detail constraint dan aturan konsistensi mengikuti `../technical/OURS-DATA-MODEL.md`.
 
 ## 8. API Integration
 
@@ -449,13 +449,13 @@ Detail komponen, layout, ukuran foto, interaksi galeri, dan animasi mengikuti `f
 
 ## 14. Dokumen Terkait
 
-- `OURS-PROJECT-OVERVIEW.md` — gambaran umum dan ruang lingkup fitur.
-- `architecture/OURS-ARCHITECTURE.md` — arsitektur sistem dan tanggung jawab komponen.
-- `features/OURS-UI-UX.md` — design direction dan rancangan antarmuka.
-- `technical/OURS-API.md` — kontrak API dan akses media.
-- `technical/OURS-DATA-MODEL.md` — struktur data `memories`, `memory_photos`, dan media.
-- `technical/OURS-SECURITY.md` — keamanan autentikasi, otorisasi, dan media.
-- `technical/OURS-DEPLOYMENT.md` — deployment dan operasional backend.
+- `../OURS-PROJECT-OVERVIEW.md` — gambaran umum dan ruang lingkup fitur.
+- `../architecture/OURS-ARCHITECTURE.md` — arsitektur sistem dan tanggung jawab komponen.
+- `OURS-UI-UX.md` — design direction dan rancangan antarmuka.
+- `../technical/OURS-API.md` — kontrak API dan akses media.
+- `../technical/OURS-DATA-MODEL.md` — struktur data `memories`, `memory_photos`, dan media.
+- `../technical/OURS-SECURITY.md` — keamanan autentikasi, otorisasi, dan media.
+- `../technical/OURS-DEPLOYMENT.md` — deployment dan operasional backend.
 
 ---
 

@@ -2258,13 +2258,13 @@ Detail berikut diselesaikan pada tahap implementasi tanpa mengubah keputusan das
 
 Dokumen ini berkaitan dengan:
 
-- `OURS-PROJECT-OVERVIEW.md`
-- `architecture/OURS-ARCHITECTURE.md`
-- `technical/OURS-DATA-MODEL.md`
-- `technical/OURS-SECURITY.md`
-- `features/OURS-WHEREABOUTS.md`
-- `features/OURS-SIGNALS.md`
-- `features/OURS-UI-UX.md`
+- `../OURS-PROJECT-OVERVIEW.md`
+- `../architecture/OURS-ARCHITECTURE.md`
+- `OURS-DATA-MODEL.md`
+- `OURS-SECURITY.md`
+- `../features/OURS-WHEREABOUTS.md`
+- `../features/OURS-SIGNALS.md`
+- `../features/OURS-UI-UX.md`
 
 Dokumen terkait tidak otomatis berubah ketika `OURS-API.md` diperbarui. Setiap perubahan lintas dokumen harus ditinjau secara terpisah.
 

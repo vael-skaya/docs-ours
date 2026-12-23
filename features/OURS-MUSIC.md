@@ -381,12 +381,12 @@ Shared Music Activity merupakan gagasan pengembangan jangka panjang dan bukan ba
 
 ## 12. Related Documentation
 
-- `features/OURS-UI-UX.md`
-- `features/OURS-PROJECT-OVERVIEW.md`
-- `technical/OURS-ANDROID.md`
-- `technical/OURS-ARCHITECTURE.md`
-- `technical/OURS-API.md`
-- `technical/OURS-DATA-MODEL.md`
-- `technical/OURS-SECURITY.md`
+- `OURS-UI-UX.md`
+- `OURS-PROJECT-OVERVIEW.md`
+- `../technical/OURS-ANDROID.md`
+- `../technical/OURS-ARCHITECTURE.md`
+- `../technical/OURS-API.md`
+- `../technical/OURS-DATA-MODEL.md`
+- `../technical/OURS-SECURITY.md`
 
 Dokumen ini menjelaskan ruang lingkup dan perilaku fitur Music. Detail implementasi Android, API, struktur data, dan keamanan mengikuti dokumentasi teknis terkait.
