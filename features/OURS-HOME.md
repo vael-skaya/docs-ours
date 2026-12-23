@@ -1,7 +1,7 @@
 # OURS — Home
 
 > Dokumentasi teknis fitur Home pada aplikasi Ours.  
-> Status dokumen: Draft  
+> Status dokumen: active  
 > Platform: Android — Kotlin + Jetpack Compose  
 > Domain: Home
 

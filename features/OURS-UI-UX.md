@@ -1,6 +1,6 @@
 # OURS — UI/UX Direction
 
-> **Status:** Draft arah desain
+> **Status:** active
 > **Platform awal:** Android — Kotlin + Jetpack Compose
 > **Cakupan:** Home, mini player, motion design, dan arah aset Games
 

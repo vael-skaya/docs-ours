@@ -1,7 +1,7 @@
 # OURS — Chats
 
 > Dokumentasi fitur pembacaan arsip percakapan pada Ours.  
-> Status dokumen: Draft  
+> Status dokumen: active  
 > Platform: Android — Kotlin + Jetpack Compose  
 > Domain: Our Chats
 
