@@ -642,8 +642,8 @@ Perubahan arsitektur atau dependency utama perlu dicatat agar konsisten dengan d
 - WebSocket client library.
 - Image loading library.
 - Detail modularisasi Gradle.
-- Detail strategi cache data fitur.
-- Detail konflik sinkronisasi preferensi pada kondisi perubahan lokal dan remote secara bersamaan.
+- Detail TTL, batas ukuran, invalidasi, dan pembersihan cache untuk masing-masing fitur.
+- Detail UI/UX dan implementasi state ketika pengguna menyelesaikan konflik sinkronisasi preferensi.
 - Detail strategi pemulihan private key Android Keystore.
 - Detail analytics dan crash reporting.
 - Detail CI/CD dan automated release.

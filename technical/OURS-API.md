@@ -1671,7 +1671,6 @@ Ketentuan:
 - Seluruh record disimpan di PostgreSQL.
 - Pada rancangan awal, tidak ada penghapusan otomatis berdasarkan umur.
 - Retensi jangka panjang dan kebijakan penghapusan permanen masih mengikuti keputusan kebijakan data Ours.
-- Tidak ada kebijakan penghapusan otomatis berdasarkan usia yang telah ditetapkan.
 - Menyembunyikan riwayat tidak berarti menghapus data permanen dari database.
 - Pengguna dapat membuka koordinat lokasi tersimpan melalui Google Maps.
 

@@ -1,6 +1,8 @@
 # Catatan Pembaruan — OURS-PROJECT-OVERVIEW
 
-Dokumen ini berisi pembaruan keputusan identitas, perangkat, sesi, dan arah fitur. Terapkan ke dokumen overview utama agar tidak ada aturan lama yang bertentangan.
+> **Status dokumen: Arsip historis — bukan sumber keputusan aktif.**
+>
+> Catatan dalam dokumen ini merupakan usulan pembaruan dari tahap sebelumnya. Keputusan yang berlaku harus mengikuti dokumentasi utama dan dokumen teknis terbaru. Jangan menerapkan kembali isi dokumen ini tanpa melakukan verifikasi terhadap keputusan terbaru.
 
 ## 4.2 Identitas dan role
 
