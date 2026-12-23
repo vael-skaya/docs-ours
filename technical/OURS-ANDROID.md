@@ -1,6 +1,6 @@
 # OURS — Android Application
 
-> **Status dokumen:** Draft teknis  
+> **Status dokumen:** Draft
 > **Status proyek:** Perencanaan dan pengembangan bertahap  
 > **Platform:** Android  
 > **Package:** `id.skaya.ours`  

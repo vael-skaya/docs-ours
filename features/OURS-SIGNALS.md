@@ -1,6 +1,6 @@
 # OURS — Signals
 
-> **Status:** Planned — spesifikasi perilaku awal  
+> **Status:** active  
 > **Platform awal:** Android — Kotlin + Jetpack Compose  
 > **Backend:** Node.js + Fastify, PostgreSQL, Firebase Cloud Messaging (FCM)
 

@@ -1,6 +1,6 @@
 # OURS — Chat Import
 
-> **Status:** Planned — spesifikasi parser dan proses impor awal  
+> **Status:** active  
 > **Sumber utama:** WhatsApp TXT export with media  
 > **Backend processing:** Server-side asynchronous processing  
 > **Penyimpanan:** PostgreSQL untuk pesan dan metadata, MinIO untuk media yang didukung

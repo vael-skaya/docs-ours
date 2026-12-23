@@ -1,6 +1,6 @@
 # Catatan Pembaruan — OURS-PROJECT-OVERVIEW
 
-> **Status dokumen: Arsip historis — bukan sumber keputusan aktif.**
+> **Status dokumen: Archived**
 >
 > Catatan dalam dokumen ini merupakan usulan pembaruan dari tahap sebelumnya. Keputusan yang berlaku harus mengikuti dokumentasi utama dan dokumen teknis terbaru. Jangan menerapkan kembali isi dokumen ini tanpa melakukan verifikasi terhadap keputusan terbaru.
 
