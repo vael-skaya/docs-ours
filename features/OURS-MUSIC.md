@@ -82,6 +82,8 @@ File musik hasil unduhan disimpan di dalam direktori tersebut dan menjadi bagian
 
 Ours tidak membuat folder artis secara otomatis di dalam Library. Pengelompokan berdasarkan artis dilakukan melalui metadata dan tampilan aplikasi, bukan struktur folder fisik.
 
+Ketentuan pemindaian, penanganan file duplikat, serta penggantian dan penghapusan file mengikuti keputusan pada bagian 11.2 dan 11.3.
+
 ### 2.5 Daftar Putar
 
 Pengguna dapat membuat dan mengelola playlist untuk mengelompokkan lagu sesuai kebutuhan.
@@ -94,6 +96,8 @@ Kepemilikan playlist bersifat role-separated:
 Playlist dari satu role tidak otomatis ditampilkan atau disinkronkan sebagai playlist milik role lainnya.
 
 Playlist Favorit tersedia sebagai playlist khusus untuk menyimpan lagu yang ditandai pengguna.
+
+Ketentuan pengelolaan playlist, pemisahan berdasarkan role, pengurutan, dan penghapusan mengikuti keputusan pada bagian 11.3.
 
 ## 3. Metadata Musik
 
@@ -119,6 +123,8 @@ Format metadata yang digunakan bergantung pada format file dan dukungan library 
 Metadata bukan persyaratan wajib agar file musik dapat ditampilkan dan diputar.
 
 Jika metadata tertentu tidak tersedia atau gagal dibaca, aplikasi tetap harus dapat memproses dan memutar file audio selama formatnya didukung.
+
+Nilai fallback metadata dan ketentuan pemrosesan artwork mengikuti keputusan pada bagian 11.1.
 
 ### 3.3 Konsistensi Metadata
 
@@ -179,6 +185,8 @@ Kontrol playback yang direncanakan:
 - Next.
 - Repeat.
 
+Ketentuan pengelolaan queue, shuffle, repeat, dan pemulihan posisi playback mengikuti keputusan pada bagian 11.4.
+
 ### 4.4 Playback Lifecycle
 
 Playback perlu dirancang agar tidak bergantung pada halaman Musik yang sedang terbuka.
@@ -195,6 +203,8 @@ Implementasi perlu mempertimbangkan:
 - Lifecycle aplikasi.
 - Pemulihan state playback ketika proses aplikasi dihentikan oleh sistem.
 
+Ketentuan implementasi playback menggunakan Media3/ExoPlayer, MediaSessionService, persistensi state, dan pengelolaan audio focus mengikuti keputusan pada bagian 11.4 dan 11.5.
+
 ## 5. Lyrics
 
 Full Player menyediakan bagian untuk menampilkan lirik lagu apabila tersedia.
@@ -202,6 +212,8 @@ Full Player menyediakan bagian untuk menampilkan lirik lagu apabila tersedia.
 Sumber lirik yang direncanakan dapat berasal dari metadata file atau sumber lirik yang dapat digunakan oleh aplikasi.
 
 Tidak adanya lirik tidak boleh menghambat proses playback.
+
+Ketentuan sumber lirik, pencarian provider, penerapan hasil pencarian, lirik tersinkronisasi, dan fallback ketika lirik tidak tersedia mengikuti keputusan pada bagian 11.6.
 
 ## 6. Downloader
 
@@ -239,6 +251,8 @@ Ketentuan:
 - Status download harus tetap konsisten ketika pengguna berpindah halaman atau membuka kembali Downloader.
 - File hasil download baru dianggap tersedia di Koleksi setelah berhasil diproses.
 
+Ketentuan retry, pembatalan, penanganan koneksi offline, batas penyimpanan, pemulihan queue, dan konfirmasi pengunduhan ulang mengikuti keputusan pada bagian 11.7.
+
 ### 6.4 Provider dan Sumber Download
 
 Provider Downloader, dukungan sumber, mekanisme pencarian, serta batasan penggunaannya belum ditetapkan secara final.
@@ -259,7 +273,7 @@ Ketentuan:
 - Pergantian role tidak boleh menyebabkan playlist dari role sebelumnya tampil sebagai milik role aktif.
 - Pengelolaan playlist harus mempertahankan batas kepemilikan berdasarkan role.
 
-Detail model penyimpanan dan sinkronisasi playlist mengikuti dokumentasi Data Model dan API.
+Ketentuan penyimpanan lokal, pemisahan kepemilikan berdasarkan role, dan pengelolaan playlist mengikuti keputusan pada bagian 11.3. Playlist tidak disinkronkan ke backend.
 
 ## 8. States dan Error Handling
 
@@ -482,6 +496,8 @@ preferensi role. Bobot algoritma ditentukan saat implementasi.
 
 Shared Music Activity merupakan rencana lanjutan,
 bukan bagian dari implementasi awal.
+
+Struktur data aktivitas pemutaran dan mekanisme sinkronisasinya mengikuti dokumentasi OURS-DATA-MODEL.md dan OURS-API.md.
 
 ## 12. Related Documentation
 
