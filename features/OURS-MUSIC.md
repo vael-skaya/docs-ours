@@ -1,6 +1,6 @@
 # OURS — Music
 
-> **Status:** Draft spesifikasi fitur  
+> **Status:** Active — spesifikasi fitur
 > **Platform awal:** Android — Kotlin + Jetpack Compose  
 > **Cakupan:** Music Library, For You, Playlists, playback, downloader, dan pengelolaan musik lokal
 
