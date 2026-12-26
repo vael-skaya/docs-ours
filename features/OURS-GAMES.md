@@ -86,57 +86,84 @@ Daftar tersebut merupakan rencana awal dan tidak berarti seluruh permainan harus
 
 ## 4. Mode dan Sesi Permainan
 
-Model penggunaan Games perlu mendukung kemungkinan beberapa jenis pengalaman bermain.
+Games mendukung permainan melawan komputer dan permainan realtime
+bersama pasangan, sesuai karakteristik masing-masing game.
 
-Mode yang dapat dievaluasi:
+Multiplayer Ours bersifat privat antara role Sakha dan Aya.
+Games tidak menyediakan matchmaking publik atau akun pemain
+komputer sebagai pengguna Ours.
 
-- **Single Player:** permainan dimainkan oleh satu pengguna.
-- **Local / Shared Device:** beberapa pemain menggunakan perangkat yang sama secara bergantian atau bersama.
-- **Multiplayer:** beberapa pemain bermain melalui perangkat masing-masing.
+### 4.1 Pemilihan Lawan
 
-Ketersediaan setiap mode bergantung pada karakteristik dan aturan permainan.
+Untuk permainan yang mendukung lawan, pengguna memilih:
 
-Belum ditetapkan apakah seluruh permainan harus mendukung multiplayer atau apakah setiap permainan dapat memiliki mode yang berbeda.
+- **Komputer:** bermain melawan sistem.
+- **Pasangan:** mengirim ajakan kepada role pasangan.
 
-### 4.1 Game Session
+Mode yang tersedia mengikuti aturan setiap permainan. Permainan
+yang tidak membutuhkan lawan tidak wajib menampilkan pemilihan ini.
 
-Game session merupakan konteks satu sesi permainan yang sedang berlangsung.
+Komputer memiliki tingkat kesulitan:
 
-Jika permainan membutuhkan penyimpanan sesi, sistem perlu mempertimbangkan:
+- **Easy:** strategi sederhana dengan keputusan yang mudah dihadapi.
+- **Medium:** strategi lebih baik dengan tingkat tantangan seimbang.
+- **Hard:** strategi lebih kuat sesuai aturan permainan.
 
-- Identitas sesi.
-- Permainan yang digunakan.
-- Pemain yang terlibat.
-- Status sesi.
-- State permainan.
-- Hasil akhir permainan.
+Implementasi strategi ditentukan per permainan. Komputer tetap
+harus mengikuti aturan yang sama dengan pemain.
 
-Struktur dan lifecycle game session belum ditetapkan secara final.
+### 4.2 Ajakan Bermain
 
-### 4.2 Player dan Role
+1. Pengirim memilih permainan dan mode Pasangan.
+2. Sistem membuat ajakan dan mengirim notifikasi kepada role pasangan.
+3. Notifikasi menampilkan nama pengirim, misalnya
+   "Aya mengajakmu bermain!"
+4. Ketika notifikasi dibuka, aplikasi mengarahkan penerima ke Pesan
+   dan menampilkan kartu ajakan beserta nama permainan.
+5. Penerima dapat menerima atau menolak ajakan.
+6. Setelah diterima, sistem menyiapkan sesi permainan bersama.
+7. Kedua pemain dapat membuka permainan dan mengakses percakapan
+   melalui Pesan selama sesi berlangsung.
 
-Games harus mempertimbangkan identitas pengguna Ours berdasarkan role Sakha dan Aya.
+Ajakan tidak langsung memulai permainan sebelum diterima.
+Pengirim dapat membatalkan ajakan yang masih menunggu.
 
-Namun, belum diputuskan apakah setiap permainan akan menggunakan identitas role secara langsung, nama tampilan khusus, atau sistem identitas pemain tersendiri.
+| Status | Makna |
+|---|---|
+| `pending` | Menunggu respons penerima |
+| `accepted` | Penerima menyetujui ajakan |
+| `declined` | Penerima menolak ajakan |
+| `expired` | Ajakan melewati batas waktu |
+| `cancelled` | Pengirim membatalkan ajakan |
 
-Batas akses dan kepemilikan data permainan juga perlu ditentukan berdasarkan model permainan yang dipilih.
+Status ajakan terpisah dari status sesi permainan. Durasi
+kedaluwarsa dan penanganan beberapa ajakan bersamaan masih TBD.
 
-### 4.3 State dan Progress Permainan
+### 4.3 Game Session dan Identitas Pemain
 
-Permainan yang memiliki state perlu mempertahankan konsistensi kondisi permainan ketika pengguna melakukan tindakan.
+Game session mencatat permainan, mode, peserta, state, dan hasil.
+Pemain manusia menggunakan role aktif Sakha atau Aya. Komputer
+merupakan lawan yang dikelola sistem, bukan role atau akun pengguna.
 
-Untuk permainan multiplayer, server perlu menjadi otoritas state atau memvalidasi setiap transisi state.
+Untuk permainan bersama, server menjadi otoritas state dan
+memvalidasi setiap tindakan sebelum menyebarkannya kepada peserta.
+Klien tidak dapat menetapkan hasil, giliran, atau identitas lawan
+secara sepihak.
 
-Detail berikut masih TBD:
+Hasil sesi bersama dipisahkan dari statistik personal masing-masing
+role. Aturan statistik dan hasil ditentukan per permainan.
 
-- Penyimpanan state permainan.
-- Validasi tindakan pemain.
-- Urutan event permainan.
-- Pemulihan sesi.
-- Reconnect.
-- Resume setelah aplikasi ditutup.
-- Penanganan pemain yang keluar dari sesi.
-- Kondisi sesi berakhir atau dibatalkan.
+### 4.4 Permainan Realtime
+
+Permainan bersama menggunakan sinkronisasi realtime sesuai aturan
+game. Wordle multiplayer menggunakan perlombaan menebak kata secara
+realtime, bukan bergantian menggunakan satu perangkat.
+
+Percakapan selama bermain menggunakan modul Pesan. Games tidak
+membuat sistem pesan tersendiri.
+
+Aturan reconnect, resume, batas waktu, dan pemain yang meninggalkan
+sesi masih TBD dan perlu ditentukan per permainan.
 
 ## 5. Gameplay dan Interaksi
 
@@ -240,9 +267,9 @@ Permainan multiplayer dapat membutuhkan:
 - Penanganan disconnect dan reconnect.
 - Penyimpanan hasil permainan apabila diperlukan.
 
-Untuk multiplayer, server harus menjadi otoritas state atau memvalidasi setiap transisi state agar pemain tidak dapat mengirim perubahan yang bertentangan dengan aturan permainan.
+Multiplayer privat menggunakan backend untuk validasi sesi dan sinkronisasi realtime. Ajakan menggunakan Notification Center, sedangkan percakapan menggunakan modul Pesan. Kontrak API dan rancangan data mengikuti dokumentasi teknis terkait.
 
-Detail pemilihan REST API, WebSocket / Socket.IO, background worker, dan strategi sinkronisasi masih TBD.
+Detail transport realtime, reconnect, resume, dan batas waktu masih perlu ditetapkan pada tahap implementasi.
 
 ## 9. Data Model Konseptual
 
@@ -333,20 +360,17 @@ Keputusan berikut masih membutuhkan pembahasan dan spesifikasi lebih lanjut:
 2. Daftar permainan yang benar-benar masuk rilis awal Games.
 3. Struktur dan desain final katalog.
 4. Apakah halaman detail permainan diperlukan.
-5. Mode permainan yang didukung oleh masing-masing game.
-6. Aturan final UNO, Ludo, Ular Tangga, Wordle, dan Susun Kata.
-7. Identitas pemain dan penggunaan role Sakha/Aya.
-8. Sistem game session dan lifecycle-nya.
-9. Mekanisme multiplayer dan matchmaking apabila diperlukan.
-10. Strategi realtime dan sinkronisasi state.
-11. Mekanisme reconnect dan resume.
-12. Penyimpanan hasil dan riwayat permainan.
-13. Sistem skor, statistik, dan progress.
-14. Kebijakan penggunaan aset dan sumber konten permainan.
-15. Kebutuhan backend dan struktur API.
-16. Struktur database final.
-17. Kebijakan permainan ketika salah satu pemain meninggalkan sesi.
-18. Pengujian gameplay, fairness, dan konsistensi state.
+5. Aturan final UNO, Ludo, Ular Tangga, Wordle, dan Susun Kata.
+6. Sistem game session dan lifecycle-nya.
+7. Strategi realtime dan sinkronisasi state.
+8. Mekanisme reconnect dan resume.
+9. Penyimpanan hasil dan riwayat permainan.
+10. Sistem skor, statistik, dan progress.
+11. Kebijakan penggunaan aset dan sumber konten permainan.
+12. Kebutuhan backend dan struktur API.
+13. Struktur database final.
+14. Kebijakan permainan ketika salah satu pemain meninggalkan sesi.
+15. Pengujian gameplay, fairness, dan konsistensi state.
 
 ## 13. Related Documentation
 

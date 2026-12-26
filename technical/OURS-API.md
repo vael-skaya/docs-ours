@@ -2265,8 +2265,82 @@ Dokumen ini berkaitan dengan:
 - `../features/OURS-WHEREABOUTS.md`
 - `../features/OURS-SIGNALS.md`
 - `../features/OURS-UI-UX.md`
+- `../features/OURS-LIVE-CHAT.md`
+- `../features/OURS-GAMES.md`
+- `../features/OURS-MUSIC.md`
 
 Dokumen terkait tidak otomatis berubah ketika `OURS-API.md` diperbarui. Setiap perubahan lintas dokumen harus ditinjau secara terpisah.
+
+
+## 21. Pesan, Games, dan Music — Kontrak Pengembangan
+
+> Status: rancangan kontrak untuk fitur di luar v0.1.
+> Base path: `/api/v1/ours/`.
+
+### 21.1 Pesan
+
+| Method | Path | Fungsi |
+|---|---|---|
+| GET | `/messages` | Mengambil percakapan dengan pagination |
+| POST | `/messages` | Mengirim pesan |
+| POST | `/messages/read` | Memperbarui status baca role aktif |
+
+Identitas pengirim berasal dari sesi role. Klien tidak
+mengirim identitas pengirim sebagai sumber otorisasi.
+
+Pesan dan Our Chats memiliki endpoint dan penyimpanan
+terpisah. Event realtime hanya dikirim kepada peserta
+yang berwenang.
+
+### 21.2 Ajakan Games
+
+| Method | Path | Fungsi |
+|---|---|---|
+| POST | `/games/invitations` | Membuat ajakan |
+| GET | `/games/invitations/{id}` | Membaca status ajakan |
+| POST | `/games/invitations/{id}/accept` | Menerima |
+| POST | `/games/invitations/{id}/decline` | Menolak |
+| POST | `/games/invitations/{id}/cancel` | Membatalkan |
+
+Ajakan memiliki status pending, accepted, declined,
+expired, atau cancelled.
+
+Backend memvalidasi pengirim, penerima, permainan,
+status, dan kedaluwarsa. Penerimaan ajakan dan
+pembuatan sesi dilakukan secara atomik agar permintaan
+berulang tidak membuat sesi ganda.
+
+Notifikasi membawa referensi ajakan untuk membuka Pesan.
+Status terkini selalu diverifikasi melalui backend.
+
+### 21.3 Game Session
+
+| Method | Path | Fungsi |
+|---|---|---|
+| GET | `/games/sessions/{id}` | Membaca state yang boleh diakses |
+| POST | `/games/sessions/{id}/actions` | Mengirim tindakan pemain |
+
+Backend memvalidasi peserta, aturan permainan, giliran,
+dan versi state sebelum menerapkan tindakan.
+Event realtime menyampaikan perubahan yang telah diterima
+server. Informasi tersembunyi tidak dikirim ke lawan.
+
+Mode komputer tidak membutuhkan ajakan kepada role lain.
+Detail kontrak per permainan dan reconnect masih TBD.
+
+### 21.4 Music Activity
+
+| Method | Path | Fungsi |
+|---|---|---|
+| POST | `/music/activity` | Mengirim aktivitas pemutaran role |
+| GET | `/music/activity/summary` | Mengambil ringkasan personal |
+
+Playlist dan queue tetap lokal sesuai spesifikasi Music.
+Aktivitas yang disinkronkan tidak mencakup file audio
+atau path lokal perangkat.
+
+Detail payload, idempotensi, pagination, dan event
+realtime ditetapkan sebelum implementasi.
 
 ---
 

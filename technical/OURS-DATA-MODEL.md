@@ -1259,44 +1259,108 @@ Aturan:
 - Koordinat riwayat dapat digunakan aplikasi untuk membuka lokasi melalui Google Maps.
 - Backup dan pemulihan data lokasi harus mengikuti kebijakan keamanan.
 
-## 10. Music — Rencana Jangka Panjang
+## 10. Music
 
 Music belum termasuk v0.1.
 
-Entitas yang mungkin diperlukan:
+File audio, metadata koleksi, playlist, dan queue
+dikelola lokal pada perangkat. Playlist dan Favorit
+dipisahkan berdasarkan role dan tidak otomatis
+disinkronkan ke backend.
 
-- `music_tracks` untuk metadata track.
-- `music_artists` dan `music_albums`.
-- `playlists` dan `playlist_items`.
-- `playback_states` untuk now-playing per role atau perangkat.
-- `music_assets` hanya untuk aset yang memang boleh disimpan secara legal.
+Entitas backend yang diusulkan:
 
-Jangan menetapkan skema katalog atau download final sebelum sumber musik, lisensi, ketentuan API, dan model penyimpanan diputuskan.
+### 10.1 `music_playback_activity`
 
-## 11. Games — Rencana Jangka Panjang
+Mencatat aktivitas pemutaran per role untuk statistik
+dan rekap di masa depan.
+
+Data konseptual:
+- ID aktivitas dan role.
+- Identitas track yang stabil untuk pencocokan.
+- Waktu pemutaran dan durasi.
+- Informasi minimum yang diperlukan untuk statistik.
+
+Aktivitas dapat disimpan lokal terlebih dahulu dan
+disinkronkan ketika koneksi tersedia. Deduplikasi
+diperlukan agar retry tidak menggandakan statistik.
+
+File audio dan path lokal tidak disimpan di backend.
+Identitas track lintas perangkat dan aturan penghitungan
+pemutaran masih TBD.
+
+## 11. Games
 
 Games belum termasuk v0.1.
 
-Daftar awal yang direncanakan:
+Multiplayer bersifat privat antara role Sakha dan Aya.
+Lawan komputer tidak dibuat sebagai akun pengguna.
 
-- UNO.
-- Ludo.
-- Ular Tangga.
-- Wordle.
-- Susun Kata.
+Entitas konseptual:
 
-Entitas potensial:
+### 11.1 `game_invitations`
 
-- `game_sessions`
-- `game_participants`
-- `game_events` atau snapshot `game_state`
-- `game_results`
+Menyimpan pengirim, penerima, jenis permainan,
+status, waktu dibuat, waktu kedaluwarsa, dan referensi
+sesi jika ajakan diterima.
 
-Untuk multiplayer, server perlu menjadi otoritas state atau memvalidasi setiap transisi state.
+Status: pending, accepted, declined, expired, cancelled.
 
-Model final bergantung pada aturan tiap permainan serta kebutuhan reconnect dan resume.
+### 11.2 `game_sessions`
 
-Aset dan animasi direncanakan menggunakan kombinasi vector (SVG yang dikonversi ke VectorDrawable bila diperlukan), Compose Canvas, Compose animation, serta WebP untuk ilustrasi raster. Hindari GIF untuk animasi gameplay yang perlu dikendalikan secara interaktif.
+Menyimpan jenis permainan, mode, status, state atau
+snapshot, versi state, serta waktu mulai dan selesai.
+
+### 11.3 `game_participants`
+
+Menghubungkan sesi dengan peserta dan posisi pemain.
+Lawan komputer direpresentasikan sebagai peserta sistem,
+bukan akun atau role Ours baru.
+
+### 11.4 `game_events`
+
+Mencatat tindakan atau perubahan state apabila riwayat
+event diperlukan untuk sinkronisasi dan pemulihan.
+Kebutuhan penyimpanan seluruh event masih TBD.
+
+### 11.5 `game_results`
+
+Mencatat hasil sesi bersama. Statistik personal dihitung
+atau disimpan terpisah berdasarkan role dan hasil yang
+relevan bagi masing-masing pemain.
+
+### 11.6 Integritas
+
+- Ajakan hanya dapat direspons oleh penerima yang sah.
+- Pembatalan hanya dapat dilakukan pengirim.
+- Penerimaan ajakan dan pembuatan sesi harus atomik.
+- State permainan bersama divalidasi oleh backend.
+- Akses sesi dibatasi kepada peserta.
+- Hasil tidak boleh ditentukan sepihak oleh klien.
+
+Skema final, indeks, retensi, reconnect, dan aturan
+permainan ditentukan sebelum migration.
+
+### 11.7 Pesan Realtime
+
+Pesan berbeda dari `chat_messages` yang menyimpan arsip
+Our Chats.
+
+Entitas konseptual:
+
+- `live_messages`: pesan realtime, role pengirim,
+  waktu dibuat, dan referensi percakapan.
+- `live_message_reads`: posisi atau status baca
+  berdasarkan role.
+- `live_conversations`: konteks percakapan privat
+  antara kedua role, jika diperlukan oleh skema final.
+
+Kartu ajakan Games merujuk `game_invitations`.
+Notifikasi merujuk sumber ajakan yang sama, bukan
+menyimpan salinan status ajakan sebagai sumber kebenaran.
+
+Akses pesan dibatasi berdasarkan role dan sesi.
+Skema lampiran, retensi, dan penghapusan belum final.
 
 ## 12. Relasi Konseptual
 

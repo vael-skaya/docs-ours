@@ -82,8 +82,6 @@ File musik hasil unduhan disimpan di dalam direktori tersebut dan menjadi bagian
 
 Ours tidak membuat folder artis secara otomatis di dalam Library. Pengelompokan berdasarkan artis dilakukan melalui metadata dan tampilan aplikasi, bukan struktur folder fisik.
 
-Perilaku import, penanganan file duplikat, serta kebijakan penghapusan file hasil import masih TBD.
-
 ### 2.5 Daftar Putar
 
 Pengguna dapat membuat dan mengelola playlist untuk mengelompokkan lagu sesuai kebutuhan.
@@ -96,8 +94,6 @@ Kepemilikan playlist bersifat role-separated:
 Playlist dari satu role tidak otomatis ditampilkan atau disinkronkan sebagai playlist milik role lainnya.
 
 Playlist Favorit tersedia sebagai playlist khusus untuk menyimpan lagu yang ditandai pengguna.
-
-Detail pengelolaan playlist, termasuk pengurutan lagu, pengeditan, penghapusan, dan perilaku sinkronisasi, masih TBD apabila belum ditentukan pada dokumentasi terkait.
 
 ## 3. Metadata Musik
 
@@ -123,8 +119,6 @@ Format metadata yang digunakan bergantung pada format file dan dukungan library 
 Metadata bukan persyaratan wajib agar file musik dapat ditampilkan dan diputar.
 
 Jika metadata tertentu tidak tersedia atau gagal dibaca, aplikasi tetap harus dapat memproses dan memutar file audio selama formatnya didukung.
-
-Strategi fallback untuk judul, artis, album, dan artwork masih TBD.
 
 ### 3.3 Konsistensi Metadata
 
@@ -185,10 +179,6 @@ Kontrol playback yang direncanakan:
 - Next.
 - Repeat.
 
-Detail perilaku repeat, termasuk pilihan pengulangan satu lagu atau seluruh queue, masih TBD apabila belum ditetapkan.
-
-Perilaku shuffle, queue management, dan tindakan ketika pengguna memilih lagu baru saat playback berlangsung juga masih TBD.
-
 ### 4.4 Playback Lifecycle
 
 Playback perlu dirancang agar tidak bergantung pada halaman Musik yang sedang terbuka.
@@ -205,22 +195,11 @@ Implementasi perlu mempertimbangkan:
 - Lifecycle aplikasi.
 - Pemulihan state playback ketika proses aplikasi dihentikan oleh sistem.
 
-Pilihan implementasi service, strategi penyimpanan state, dan perilaku untuk setiap kondisi tersebut masih perlu ditetapkan pada tahap implementasi teknis.
-
 ## 5. Lyrics
 
 Full Player menyediakan bagian untuk menampilkan lirik lagu apabila tersedia.
 
 Sumber lirik yang direncanakan dapat berasal dari metadata file atau sumber lirik yang dapat digunakan oleh aplikasi.
-
-Detail berikut masih TBD:
-
-- Sumber lirik eksternal yang akan digunakan.
-- Kebijakan penggunaan dan lisensi lirik.
-- Pencocokan lirik dengan lagu.
-- Dukungan lirik tersinkronisasi.
-- Perilaku ketika lirik tidak tersedia.
-- Penyimpanan cache lirik.
 
 Tidak adanya lirik tidak boleh menghambat proses playback.
 
@@ -259,8 +238,6 @@ Ketentuan:
 - Download yang dijeda dapat dilanjutkan kembali.
 - Status download harus tetap konsisten ketika pengguna berpindah halaman atau membuka kembali Downloader.
 - File hasil download baru dianggap tersedia di Koleksi setelah berhasil diproses.
-
-Detail status download, penanganan kegagalan, retry, pembatalan, dan pemulihan proses setelah aplikasi dihentikan masih TBD.
 
 ### 6.4 Provider dan Sumber Download
 
@@ -357,27 +334,154 @@ Ketentuan:
 
 Detail permission, penggunaan Android Storage Access Framework, serta kebijakan penyimpanan file masih perlu diselaraskan dengan dokumentasi Android dan Security.
 
-## 11. Hal yang Belum Ditentukan
+## 11. Keputusan Music dan Detail Implementasi
 
-Beberapa detail fitur Music masih membutuhkan keputusan lebih lanjut:
+### 11.1 Format dan Metadata
 
-1. Daftar format dan codec audio yang didukung.
-2. Strategi fallback metadata ketika informasi file tidak tersedia.
-3. Kebijakan pemindaian dan pembaruan Koleksi.
-4. Penanganan file duplikat dan proses import.
-5. Detail pengelolaan playlist dan urutan lagu.
-6. Perilaku queue dan shuffle.
-7. Semantik repeat.
-8. Strategi playback service dan pemulihan state.
-9. Perilaku audio focus dan interupsi.
-10. Sumber, lisensi, dan sinkronisasi lirik.
-11. Provider dan sumber Downloader.
-12. Status, retry, pembatalan, serta pemulihan download.
-13. Persistensi data aktivitas pemutaran.
-14. Algoritma section Unggulan.
-15. Rencana fitur Shared Music Activity antara Sakha dan Aya.
+Format yang ditargetkan: MP3, FLAC, M4A/AAC, WAV,
+OGG, dan Opus. Dukungan aktual mengikuti codec dan
+container yang tersedia pada perangkat serta player.
 
-Shared Music Activity merupakan gagasan pengembangan jangka panjang dan bukan bagian dari spesifikasi fitur Music yang telah dipastikan untuk implementasi awal.
+File tanpa ekstensi tidak dimasukkan ke hasil pemindaian.
+
+Jika metadata tidak tersedia:
+
+- Judul: `Ours-Music-[id acak 8 digit]`.
+- Artis: `Unknown Artist`.
+- Album: `Unknown Album`.
+- Artwork: ilustrasi vector bawaan Ours.
+- Durasi: `--:--` jika tidak dapat dibaca.
+
+Artwork statis dapat ditampilkan sebagai WebP dan dimuat
+secara lazy ketika mendekati area layar. File asli tetap
+dipertahankan dan unduhan file asli menggunakan format
+aslinya. Artwork animasi atau format lain tidak boleh
+diubah secara destruktif.
+
+### 11.2 Pemindaian dan Duplikat
+
+Pemindaian berjalan asinkron saat aplikasi dibuka tanpa
+menghalangi tampilan koleksi yang sudah tersimpan di cache.
+
+Ketika duplikat terdeteksi saat import, popup selalu
+ditampilkan. Tidak ada pilihan default untuk melewati
+duplikat secara otomatis.
+
+Judul popup: "File duplikat ditemukan"
+
+Tampilkan informasi file yang sudah ada dan file baru
+agar pengguna dapat membandingkannya.
+
+Pilihan:
+- Lewati: tidak mengimpor file baru.
+- Simpan salinan: mempertahankan file lama dan menambah salinan.
+- Ganti: mengganti file yang dikelola Ours setelah konfirmasi.
+
+File eksternal tidak dihapus atau diganti otomatis.
+Jika file lama bukan milik penyimpanan Ours, pilihan
+penggantian tidak tersedia.
+
+### 11.3 Playlist
+
+Playlist dan Favorit terpisah berdasarkan role dan disimpan
+lokal. Playlist tidak otomatis disinkronkan ke role lain.
+
+Pengguna dapat mengganti nama playlist, memilih cover,
+mengatur urutan lagu dengan drag-and-drop, dan mengurutkan
+berdasarkan judul, artis, atau tanggal ditambahkan.
+
+Cover default menggunakan artwork lagu terakhir ditambahkan
+yang tersedia. Menghapus playlist tidak menghapus file audio.
+
+Penghapusan permanen file audio yang dikelola Ours
+memerlukan konfirmasi. File eksternal tidak dihapus
+melalui tindakan penghapusan koleksi Ours.
+
+### 11.4 Queue dan Playback
+
+Queue dapat diedit. Play Next menempatkan lagu setelah
+lagu aktif; Previous mengikuti riwayat pemutaran.
+
+Shuffle berlaku pada queue, bukan mengubah urutan playlist.
+Repeat memiliki pilihan Off, Track, dan Queue.
+
+Queue dan posisi playback disimpan lokal ketika berubah
+dan secara berkala selama playback. Setelah aplikasi
+dimulai ulang, state dapat dipulihkan tanpa autoplay.
+
+Android menggunakan Media3/ExoPlayer dan
+MediaSessionService. Versi library ditentukan saat
+implementasi. State lokal disimpan melalui Room.
+
+### 11.5 Audio Focus
+
+Pengaturan menggunakan dialog "Putar musik dengan aplikasi lain".
+
+- Toggle default nonaktif.
+- Ketika aktif, tampilkan slider volume internal 10–100%.
+- Batal menutup dialog tanpa menyimpan perubahan.
+- Terapkan menyimpan pengaturan.
+- Panggilan menjeda musik tanpa otomatis melanjutkan.
+- Kehilangan audio focus sementara dapat dilanjutkan
+  hanya jika sebelumnya sedang diputar dan kondisi mengizinkan.
+- Headset terputus menjeda musik secara default;
+  perilaku ini dapat diatur pengguna.
+
+Perilaku akhir tetap mengikuti batasan audio focus Android.
+
+### 11.6 Lyrics
+
+Lirik dibaca dari metadata lokal terlebih dahulu. Jika
+tidak tersedia, pengguna dapat mencari melalui provider
+yang mengizinkan penggunaan lirik oleh Ours.
+
+Hasil pencarian dapat menampilkan beberapa pilihan
+berdasarkan judul dan artis. Pengguna memilih hasil
+sebelum menerapkannya.
+
+Lirik tersinkronisasi ditampilkan bertahap sesuai
+posisi playback. Jika tidak ditemukan, tampilkan
+"Liriknya tidak ditemukan nih :(" dengan tindakan
+menambah atau mengedit lirik.
+
+Perubahan dapat ditulis ke metadata file yang dikelola
+Ours apabila format mendukungnya. Provider dan lisensi
+lirik perlu ditetapkan sebelum integrasi.
+
+### 11.7 Downloader
+
+Pencarian metadata dapat menggunakan provider yang
+mengizinkannya, termasuk Spotify sesuai ketentuan API.
+Akses metadata tidak memberikan izin mengunduh audio.
+Sumber audio harus memiliki hak penggunaan yang sesuai.
+
+- Retry otomatis maksimal tiga kali dengan jeda 1–3 detik.
+- Pengguna dapat membatalkan unduhan.
+- Ketika offline, unduhan dijeda dan dapat dilanjutkan
+  setelah koneksi kembali.
+- Batas 1 GB digunakan untuk peringatan dan pemblokiran
+  unduhan sesuai kebijakan penyimpanan.
+- File rusak dibersihkan dan pengguna ditanya sebelum retry.
+- Queue unduhan dipulihkan setelah restart; pengguna
+  diminta mengonfirmasi retry sebelum melanjutkan.
+
+Detail provider audio dan penerapan batas penyimpanan
+ditentukan sebelum implementasi.
+
+### 11.8 Aktivitas dan Untuk Kamu
+
+Aktivitas pemutaran mencatat jumlah pemutaran, waktu
+terakhir diputar, dan durasi per role.
+
+Data lokal dapat disinkronkan ke backend untuk statistik
+dan rekap tahunan di masa depan. File audio tidak otomatis
+diunggah.
+
+Unggulan mempertimbangkan frekuensi, kebaruan, dan
+preferensi role. Bobot algoritma ditentukan saat implementasi.
+
+Shared Music Activity merupakan rencana lanjutan,
+bukan bagian dari implementasi awal.
 
 ## 12. Related Documentation
 

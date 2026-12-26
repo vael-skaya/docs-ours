@@ -127,6 +127,22 @@ Our Memories merupakan fitur penyimpanan kenangan yang dibuat secara manual.
 
 Pengelolaan momen dan media menjadi tanggung jawab modul Our Memories.
 
+### 6.4 Pesan
+
+Home menyediakan akses menuju Pesan, yaitu percakapan realtime
+antara role Sakha dan Aya.
+
+Pesan berbeda dari Our Chats yang digunakan untuk membaca arsip
+percakapan. Home tidak mengelola pengiriman, penyimpanan, atau
+sinkronisasi pesan secara mandiri.
+
+Notifikasi ajakan Games dapat membuka Pesan dan menampilkan
+kartu ajakan terkait. Penerima dapat menerima atau menolak
+ajakan sebelum sesi permainan dimulai.
+
+Akses dan indikator pesan mengikuti role aktif. Pergantian role
+tidak boleh menampilkan percakapan milik role sebelumnya.
+
 ## 7. Games
 
 Games ditampilkan sebagai bagian khusus pada Home.
@@ -156,6 +172,15 @@ Permainan yang belum tersedia tidak boleh ditampilkan seolah-olah sudah dapat di
 Games bukan bagian tersendiri dari bottom navigation.
 
 Akses Games tersedia melalui Home dan halaman katalog Games.
+
+### 7.5 Ajakan Bermain
+
+Home menyediakan akses menuju Games. Ajakan yang diterima
+melalui notifikasi membuka Pesan dengan konteks permainan,
+bukan langsung memulai sesi.
+
+Pemilihan lawan, status ajakan, dan pengelolaan sesi menjadi
+tanggung jawab modul Games.
 
 ## 8. Mini Player
 
